@@ -103,7 +103,7 @@ async def near_miss(http, body) -> Events:
     key, _ = await _team(budget_micro=2_000_000)
     steps = []
     for label, q in zip(("first", "reworded", "one fact changed"), qs):
-        r = await _ask(http, key, q, system="You answer food delivery questions in one short sentence.")
+        r = await _ask(http, key, q, system="You answer food delivery questions in three or four short sentences.")
         if r.status_code != 200:
             raise ApiError(503, "lab_unavailable", _answer(r) or "The gateway could not answer.")
         h = r.headers
@@ -149,7 +149,7 @@ async def breaker_demo(http, body) -> Events:
         seen.append(e)
         return e
     for i in range(1, 6):
-        yield await call("mock-down", f"Call {i} to a broken provider")
+        yield await call("mock-down", f"Call {i} to a broken provider, with a retry")
         if state == "open":
             break
     skipped = await call("mock-fast", "Call while the breaker is open")
@@ -162,7 +162,7 @@ async def breaker_demo(http, body) -> Events:
     yield await call("mock-fast", "A second test call")
     yield {"type": "done", "simulated": True, "trace_ids": [s["trace_id"] for s in seen][-3:], "steps_total": len(seen),
            "passed": [s["state"] for s in seen if s["changed"]] == ["open", "half_open", "closed"] and skipped["status"] == 503,
-           "facts": ["Opened after 5 failures", f"While open, a call was refused in {skipped['ms']} ms without touching the provider", "Closed again after two good test calls"]}
+           "facts": [f"Each call is tried twice, so {len(seen) - 3} calls gave the 5 failures that open the breaker", f"While open, a call was refused in {skipped['ms']} ms without touching the provider", "Closed again after two good test calls"]}
 
 
 LAB = {"refund-failover": (refund_failover, 12), "budget-race": (budget_race, 30), "near-miss": (near_miss, 20), "hindi-pii": (hindi_pii, 30), "breaker": (breaker_demo, 20)}

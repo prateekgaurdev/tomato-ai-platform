@@ -3,7 +3,7 @@ import json
 import time
 import uuid
 
-from tests.conftest import _spawn, ask, bearer, eventually, mock, new_team, redis_client
+from tests.conftest import ENV, GW, _spawn, ask, bearer, eventually, mock, new_team, redis_client
 from tomato.common import db
 from tomato.common.config_store import team_by_key
 from tomato.gateway import budget
@@ -85,3 +85,16 @@ async def test_feedback_only_from_the_team_that_owns_the_trace(http, key):
     assert (await http.post(GW + "/v1/feedback", headers=bearer(other), json={"trace_id": tid, "score": 1})).status_code == 404
     assert (await http.post(GW + "/v1/feedback", headers=bearer(key), json={"trace_id": tid, "score": 5})).status_code == 400
     assert (await http.post(GW + "/v1/feedback", headers=bearer(key), json={"trace_id": tid, "score": -1})).status_code == 200
+
+
+async def test_a_refused_or_failed_simulated_call_is_still_marked_simulated(http):
+    broke = await new_team(budget_micro=0)
+    key = await new_team()
+    pinned = {**bearer(ENV["INTERNAL_KEY"]), "X-Tomato-On-Behalf": (await team_by_key(key)).team_id, "X-Tomato-Pin": "1"}
+    refused = await ask(http, broke, model="mock-fast")
+    failed = await http.post(GW + "/v1/chat/completions", headers=pinned, json={"model": "mock-down", "messages": [{"role": "user", "content": "hi"}]})
+    assert (refused.status_code, failed.status_code) == (429, 503)
+    p = await db.pool()
+    for r in (refused, failed):
+        row = await eventually(lambda r=r: p.fetchrow("select simulated from traces where trace_id=$1", r.headers["x-tomato-trace-id"]))
+        assert row["simulated"]

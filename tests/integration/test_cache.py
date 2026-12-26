@@ -154,3 +154,13 @@ async def test_a_team_without_money_gets_429_even_when_a_cached_answer_exists(ht
     await (await db.pool()).execute("update teams set budget_micro=0 where id=$1::uuid", team.team_id)
     await publish_team(team.team_id)
     assert (await ask(http, ck, Q)).status_code == 429
+
+
+async def test_a_checked_rewording_is_free_the_next_time(http, ck):
+    await mock(rules=[YES])
+    await ask(http, ck, Q)
+    await ask(http, ck, REWORDED)
+    calls, spent = len(await received()), (await budget.usage(await team_by_key(ck)))["spent"]
+    r = await ask(http, ck, REWORDED)
+    assert status(r) == "hit" and r.headers["x-tomato-cache-reason"] == "exact"
+    assert len(await received()) == calls and (await budget.usage(await team_by_key(ck)))["spent"] == spent

@@ -134,7 +134,7 @@ def _window(period: str):
 @router.get("/overview")
 async def overview(period: str = "today", u: User = Me):
     w = _window(period)
-    return {"period": period, "totals": await metrics.totals(w), "spend_by_team": (await metrics.spend_by_team(w))[:12], "series": await metrics.series(w),
+    return {"period": period, "totals": await metrics.totals(w), "spend_by_team": (await metrics.spend_by_team(w))[:200], "series": await metrics.series(w),
             "models": await metrics.by_model(w), "providers": await metrics.provider_health(), "cache": await metrics.cache_stats(w),
             "pipeline": await metrics.pipeline(), "errors": await metrics.recent_errors(w, 6)}
 
@@ -185,7 +185,7 @@ async def _team_view(u: User, t) -> dict:
     cfg = await team_by_id(str(t["id"]))
     used = await budget.usage(cfg) if cfg else {}
     keep = ("name kind rpm budget_micro budget_tokens period cache_enabled cache_threshold cache_ttl_s blocked_topics default_route pool").split()
-    return {"id": str(t["id"]), **{k: t[k] for k in keep}, "can_edit": u.is_admin or t["owner"] == u.sid, "used": used,
+    return {"id": str(t["id"]), **{k: t[k] for k in keep}, "cache_threshold": round(t["cache_threshold"], 3), "can_edit": u.is_admin or t["owner"] == u.sid, "used": used,
             "expires_at": t["expires_at"].isoformat() if t["expires_at"] else None}
 
 

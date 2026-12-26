@@ -28,6 +28,13 @@ def put(stream: str, event: dict) -> None:
         _dropped += 1
 
 
+def _simulated(ctx: Ctx) -> bool:
+    """Lab and load-test traffic, including calls refused before a model was chosen."""
+    if ctx.model:
+        return ctx.model.provider == "mock"
+    return ctx.team.allow_mock and ctx.requested_model.startswith("mock-")
+
+
 def emit(ctx: Ctx, status: int, error_code: str | None = None, output: str | None = None) -> None:
     ctx.first_byte()
     tried = [a for a in ctx.attempts if not a.get("skipped")]
@@ -43,7 +50,7 @@ def emit(ctx: Ctx, status: int, error_code: str | None = None, output: str | Non
         "cache_status": ctx.cache_status, "cache_reason": ctx.cache_reason, "redactions": ctx.redactions,
         "prompt_name": ctx.prompt_name, "prompt_version": ctx.prompt_version, "experiment_id": ctx.experiment_id,
         "arm": ctx.arm, "chaos": ",".join(sorted(ctx.chaos)) or None, "schema_repaired": ctx.schema_repaired,
-        "simulated": bool(ctx.model and ctx.model.provider == "mock"), "purpose": ctx.purpose, "parent_id": ctx.parent_id,
+        "simulated": _simulated(ctx), "purpose": ctx.purpose, "parent_id": ctx.parent_id,
         # A request refused before redaction keeps no text at all.
         "input": ctx.body.get("messages") if ctx.redacted else None, "output": (output or "")[:20_000]})
 

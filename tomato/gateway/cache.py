@@ -85,7 +85,8 @@ class Lookup:
             ctx.cache_reason = "busy"
             return None
         rows = await (await db.pool()).fetch(
-            """select query_text, response, 1 - (embedding <=> $3::text::vector) as score from cache_entries
+            """select query_text, response, 1 - (embedding <=> $3::text::vector) as score,
+                 extract(epoch from expires_at - now())::int as seconds_left from cache_entries
                where team_id = $1::uuid and scope_hash = $2 and expires_at > now()
                order by embedding <=> $3::text::vector limit 3""", ctx.team.team_id, self.scope, str(self.vector))
         near = [r for r in rows if r["score"] >= ctx.team.cache_threshold]
@@ -104,6 +105,8 @@ class Lookup:
             ctx.cache_reason = "meaning" if same else "check unavailable"
             return None
         ctx.cache_status, ctx.cache_reason = "hit", f"similar ({best['score']:.2f})"
+        # This wording has now been checked, so asking it again is an exact hit: no model, no cost.
+        await client().set(self.key, json.dumps(best["response"], ensure_ascii=False), ex=max(1, best["seconds_left"]))
         return best["response"]
 
     async def save(self, response: dict) -> None:

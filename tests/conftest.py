@@ -78,11 +78,11 @@ async def stack():
     await p.execute("drop schema public cascade; create schema public; drop schema if exists shop cascade")
     await redis_client().flushdb()
     await db.close()
-    procs = {"mock": _uvicorn("tomato.mockllm.app:app", P["mock"], "mock")}
-    seed = _spawn(["-m", "scripts.seed"], "seed")
+    seed = _spawn(["-m", "scripts.seed"], "seed")            # before any service, so a failure here leaves nothing running
     while seed.poll() is None:
         await asyncio.sleep(0.1)
     assert seed.returncode == 0, (LOGS / "seed.log").read_text(encoding="utf8", errors="replace")[-3000:]
+    procs = {"mock": _uvicorn("tomato.mockllm.app:app", P["mock"], "mock")}
     services = {"gw": "tomato.gateway.app:app", "gw2": "tomato.gateway.app:app",
                 "ctl": "tomato.control.app:app", "agent": "tomato.agent.app:app"}
     for name, target in services.items():

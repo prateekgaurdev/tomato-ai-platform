@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from ..common import errors
 from ..common.redis import client
-from . import admin_api, eval_hooks, lab, mcp_server
+from . import admin_api, eval_hooks, lab, mcp_server, public_api
 
 HERE = pathlib.Path(__file__).parent
 
@@ -24,6 +24,7 @@ errors.install(app)
 app.include_router(eval_hooks.router)
 app.include_router(admin_api.router)
 app.include_router(lab.router)
+app.include_router(public_api.router)
 app.router.routes.append(mcp_server.route)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 

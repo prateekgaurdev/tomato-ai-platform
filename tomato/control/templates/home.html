@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato AI Platform</title>
+<meta name="description" content="One OpenAI-compatible gateway for every team at Tomato. It routes, meters, caches and guards each LLM call, and keeps answering when a provider dies.">
+<link rel="icon" href="/static/icon.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Spline+Sans+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/static/base.css">
+<style>
+.hero { padding: 0 max(5vw, 16px) clamp(40px, 5vw, 64px); }
+.lead { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px 60px; align-items: end; padding: clamp(18px, 3.2vw, 44px) 0 clamp(24px, 3vw, 38px); }
+.lead p { font-size: 19px; line-height: 1.45; } .lead .row { margin-top: 20px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 26px 34px; margin-top: 30px; }
+.facts b { display: block; font-size: clamp(32px, 3.6vw, 46px); line-height: 1; font-weight: 700; font-stretch: 86%; } .facts span { color: var(--soft); font-size: 16px; }
+.tries { list-style: none; margin-top: 26px; } .tries a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 6px 34px; padding: 20px 0 17px; border-top: 1.5px solid var(--ink); text-decoration: none; align-items: baseline; }
+.tries li:last-child a { border-bottom: 1.5px solid var(--ink); } .tries a:hover h3 { color: var(--tomato); } .tries h3 { font-size: 23px; } .tries .go { font-weight: 650; }
+.path { list-style: none; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 0; margin-top: 34px; }
+.path li { padding: 14px 12px 0 0; border-top: 5px solid var(--tomato); font-size: 15.5px; line-height: 1.35; position: relative; } .path li b { display: block; font-size: 17.5px; margin-bottom: 3px; } .path li.after { border-top: 5px dotted #bdb0ae; color: var(--soft); }
+.path li::before { content: ""; position: absolute; top: -10px; left: 0; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 4px solid var(--tomato); } .path li.after::before { border-color: #bdb0ae; }
+.use { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 30px 60px; align-items: start; } .use > div { display: grid; gap: 16px; }
+.keybox { display: grid; gap: 10px; } .keybox code { background: #fff; padding: 12px 14px 10px; border-radius: 8px; border: 1.5px solid var(--line); font-size: 15px; }
+@media (max-width: 960px) { .lead, .use { grid-template-columns: minmax(0, 1fr); } .path { grid-template-columns: minmax(0, 1fr); } .path li { border-top: 0; border-left: 5px solid var(--tomato); padding: 0 0 18px 20px; } .path li.after { border-top: 0; border-left: 5px dotted #bdb0ae; } .path li::before { left: -10px; top: 2px; } .tries a { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="red">
+  <nav class="top" aria-label="Main"><a class="brand" href="/">Tomato AI Platform</a><a href="/lab">Lab</a><a href="/agent">Refund agent</a><a href="/admin">Dashboard</a><a id="repo" href="https://github.com/prateekgaurdev/tomato-ai-platform">Code</a></nav>
+  <header class="hero" id="main"><div class="wrap">
+    <div class="lead">
+      <h1>Kill a provider in the middle of a refund. The customer never notices.</h1>
+      <div><p>Every team at Tomato calls LLMs through this one gateway. It picks a provider, keeps to the budget, hides phone numbers, and carries on when a provider dies.</p>
+        <div class="row"><button class="light" id="go">Run it live</button><a class="btn ghost" href="/lab">Four more experiments</a></div></div>
+    </div>
+    <div id="stage"></div>
+    <p id="said" role="status" style="margin-top:18px">This makes real calls to Groq and Gemini. The refund is a demo; no money moves.</p>
+  </div></header>
+</div>
+<section class="band" style="background:#fff"><div class="wrap">
+  <div class="spread"><h2>The last 24 hours</h2><span class="soft">Counted from real requests through this gateway</span></div>
+  <div class="facts" id="facts" aria-live="polite"><p class="soft">Loading the numbers…</p></div>
+</div></section>
+<section class="band"><div class="wrap">
+  <h2>Try to break it</h2>
+  <ul class="tries">
+    <li><a href="/lab#budget-race"><h3>Overspend a budget</h3><p>30 calls at once, against a budget that can hold ten. Spending never passes the limit.</p><span class="go">Try it</span></a></li>
+    <li><a href="/lab#near-miss"><h3>Fool the cache</h3><p>Reword a question and it reuses the answer. Change ₹500 to ₹5,000 and it refuses to.</p><span class="go">Try it</span></a></li>
+    <li><a href="/lab#hindi-pii"><h3>Leak a phone number</h3><p>Type it in Hindi digits, or say “nau aath saat…”. See what the provider actually received.</p><span class="go">Try it</span></a></li>
+    <li><a href="/lab#breaker"><h3>Trip the circuit breaker</h3><p>Watch it open after five failures, wait, test once, and close.</p><span class="go">Try it</span></a></li>
+  </ul>
+</div></section>
+<section class="band" style="background:#fff"><div class="wrap">
+  <div class="spread"><h2>What happens to one request</h2><span class="soft">Red is the hot path. The customer waits only for this part.</span></div>
+  <ol class="path">
+    <li><b>Key</b>Who is calling</li><li><b>Limits</b>Requests a minute, money left</li><li><b>Prompt</b>The live version, by name</li><li><b>Redact</b>Phone, email, Aadhaar, PAN</li>
+    <li><b>Topics</b>What the team has blocked</li><li><b>Cache</b>A safe earlier answer</li><li><b>Provider</b>Cheapest, fastest or best, with fallback</li><li><b>Check</b>Matches the JSON schema</li><li class="after"><b>Trace and bill</b>Saved after the reply has gone</li>
+  </ol>
+</div></section>
+<section class="band"><div class="wrap use">
+  <div><h2>Point any OpenAI client at it</h2><p>Change the base URL and the key. Streaming, tools and JSON schemas work the same way.</p>
+    <div class="keybox"><button id="key">Get a test key</button><p class="small soft">₹20 of budget, 60 requests a minute, valid for 7 days.</p><div id="keyout" aria-live="polite"></div></div></div>
+  <pre id="code"></pre>
+</div></section>
+<footer class="red"><div class="wrap spread"><span>Tomato is a fictional company. Built for India AI Open 2026.</span><span><a href="/lab">Lab</a> · <a href="/agent">Refund agent</a> · <a href="/admin">Dashboard</a></span></div></footer>
+<script type="module" src="/static/home.js"></script>
+</body>
+</html>

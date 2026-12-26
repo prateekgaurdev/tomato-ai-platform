@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab: try to break it | Tomato AI Platform</title>
+<meta name="description" content="Five experiments you can run against the live gateway: failover, budgets, cache, Hindi personal data and the circuit breaker.">
+<link rel="icon" href="/static/icon.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Spline+Sans+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/static/base.css">
+<style>
+.head { padding: clamp(10px, 2vw, 26px) max(5vw, 16px) clamp(34px, 4vw, 54px); } .head p { max-width: 62ch; font-size: 19px; margin-top: 14px; }
+.exp { border-top: 1.5px solid var(--ink); padding: clamp(30px, 4vw, 54px) 0; display: grid; gap: 22px; scroll-margin-top: 12px; } .exp:first-child { border-top: 0; }
+.exp .intro { display: grid; grid-template-columns: minmax(0, 1.5fr) auto; gap: 14px 40px; align-items: end; } .exp .intro p { max-width: 64ch; margin-top: 8px; }
+.exp .intro .row { justify-content: flex-end; }
+.two { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+.calls { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; }
+.calls i { aspect-ratio: 1; border-radius: 8px; background: #fff; border: 2px solid var(--line); display: grid; place-items: center; font: 650 15px/1 var(--sans); color: var(--soft); transition: background .2s; }
+.calls i.a { background: var(--leaf); border-color: var(--leaf); color: #fff; } .calls i.r { background: repeating-linear-gradient(-45deg, #fff 0 5px, var(--blush) 5px 10px); border-color: var(--tomato); color: var(--tomato-deep); }
+.key { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 15px; } .key span { display: flex; gap: 8px; align-items: center; } .key i { width: 16px; height: 16px; border-radius: 4px; }
+.qs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } .q { background: var(--paper); border-radius: var(--r); padding: 16px; display: grid; gap: 12px; align-content: start; }
+.q textarea { min-height: 88px; } .q .a { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; min-height: 120px; align-content: start; }
+.pii { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; } .pii .panel { min-height: 170px; display: grid; gap: 12px; align-content: start; } .pii textarea { min-height: 96px; font-size: 18px; } .pii .big { font-size: 20px; line-height: 1.45; overflow-wrap: anywhere; }
+mark { background: var(--leaf-bg); color: var(--leaf); font: 600 .86em/1.2 var(--mono); padding: 3px 6px; border-radius: 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.brk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .brk div { border: 2px solid var(--line); background: #fff; border-radius: var(--r); padding: 14px 16px 12px; color: var(--soft); transition: background .25s; } .brk b { display: block; font-size: 21px; line-height: 1.1; color: var(--ink); }
+.brk .now[data-s=closed] { background: var(--leaf); border-color: var(--leaf); } .brk .now[data-s=open] { background: var(--tomato); border-color: var(--tomato); } .brk .now[data-s=half_open] { background: #f3c14b; border-color: #f3c14b; color: var(--ink); } .brk .now:not([data-s=half_open]), .brk .now:not([data-s=half_open]) b { color: #fff; }
+.after:empty { display: none; }
+@media (max-width: 960px) { .two, .qs, .pii, .exp .intro { grid-template-columns: minmax(0, 1fr); } .exp .intro .row { justify-content: flex-start; } }
+@media (max-width: 560px) { .calls { grid-template-columns: repeat(6, minmax(0, 1fr)); } .brk { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="red">
+  <nav class="top" aria-label="Main"><a class="brand" href="/">Tomato AI Platform</a><a href="/lab" aria-current="page">Lab</a><a href="/agent">Refund agent</a><a href="/admin">Dashboard</a><a href="https://github.com/prateekgaurdev/tomato-ai-platform">Code</a></nav>
+  <header class="head"><div class="wrap"><h1>Try to break it</h1><p>Five experiments on the live system. Each result is counted from the ledger, the traces or Redis after the run, so an experiment can fail in front of you.</p></div></header>
+</div>
+<main id="main" class="band" style="padding-top:0"><div class="wrap">
+  <section class="exp" id="refund-failover"><div class="intro"><div><h2>Kill the provider mid-refund</h2><p>A customer asks for a refund. Our code pays it, and at that moment the provider doing the talking is switched off. The other one has to finish, without paying twice.</p></div>
+    <div class="row"><button data-run>Run it</button></div></div><div class="out"></div><p class="after" role="status"></p></section>
+  <section class="exp" id="budget-race"><div class="intro"><div><h2>Overspend a budget</h2><p>A new team gets enough money to hold ten calls. Then 30 calls arrive at the same moment. A gateway that checks first and charges later would let all 30 through.</p></div>
+    <div class="row"><span class="chip plain">Simulated provider</span><button data-run>Send 30 calls</button></div></div><div class="out"></div><p class="after" role="status"></p></section>
+  <section class="exp" id="near-miss"><div class="intro"><div><h2>Fool the cache</h2><p>The second question means the same as the first, so it should reuse the answer. The third looks almost identical but one fact is different, so reusing the answer would be wrong. Change the text and try your own.</p></div>
+    <div class="row"><button data-run>Ask all three</button></div></div><div class="out"></div><p class="after" role="status"></p></section>
+  <section class="exp" id="hindi-pii"><div class="intro"><div><h2>Leak a phone number</h2><p>Write a phone number, Aadhaar, PAN or email in English, Hindi or Hinglish. The right side shows what was sent to the provider and saved in the trace.</p></div>
+    <div class="row"><button data-run>Send it</button></div></div><div class="out"></div><p class="after" role="status"></p></section>
+  <section class="exp" id="breaker"><div class="intro"><div><h2>Trip the circuit breaker</h2><p>Five failures in 30 seconds open the breaker, and calls stop going to that provider. After 15 seconds one test call is let through. Two good ones close it. This takes about 20 seconds.</p></div>
+    <div class="row"><span class="chip plain">Simulated provider</span><button data-run>Break it</button></div></div><div class="out"></div><p class="after" role="status"></p></section>
+</div></main>
+<footer class="red"><div class="wrap spread"><span>Tomato is a fictional company. Built for India AI Open 2026.</span><span><a href="/">Home</a> · <a href="/agent">Refund agent</a> · <a href="/admin">Dashboard</a></span></div></footer>
+<script type="module" src="/static/lab.js"></script>
+</body>
+</html>

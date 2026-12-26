@@ -50,10 +50,10 @@ async def totals(w: Window) -> dict:
 
 async def spend_by_team(w: Window) -> list[dict]:
     return await rows("""
-        select l.team_id::text, coalesce(t.name, 'deleted team') team, coalesce(t.kind, 'eval') kind, sum(l.cost_micro)::bigint spend_micro,
+        select case when t.kind = 'lab' or t.id is null then 'Lab runs' else t.name end team, coalesce(t.kind, 'lab') kind, sum(l.cost_micro)::bigint spend_micro,
                sum(l.prompt_tokens + l.completion_tokens)::bigint tokens, count(distinct l.trace_id) requests
         from usage_ledger l left join teams t on t.id = l.team_id where l.ts >= $1 and l.ts < $2 and l.provider <> 'mock'
-        group by 1, 2, 3 order by spend_micro desc, team""", *w)
+        group by 1, 2 order by spend_micro desc, team""", *w)
 
 
 async def series(w: Window) -> dict:
