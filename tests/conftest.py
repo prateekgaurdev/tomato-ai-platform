@@ -28,7 +28,7 @@ ENV = {
     "EVAL_HOOKS": "true", "USD_INR": "90", "INTERNAL_KEY": "test-internal", "AGENT_GATEWAY_KEY": "tmk_test-agent-key",
     "SESSION_SECRET": "test-session", "ADMIN_PASSWORD": "admin-pw", "JUDGE_PASSWORD": "judge-pw", "MCP_TOKEN": "mcp-test",
     "GROQ_DAILY_CALLS": "1000000", "GEMINI_DAILY_CALLS": "1000000", "PLATFORM_DAILY_CAP_INR": "100000",
-    "PUBLIC_LIMITS": "off", "CLAIM_IDLE_MS": "1500", "EMBED_WARM": "off",
+    "PUBLIC_LIMITS": "off", "CLAIM_IDLE_MS": "1500", "EMBED_WARM": "off", "EMBED_MAX_WAIT_S": "5",
     "PYTHONUTF8": "1", "PYTHONPATH": str(ROOT),
 }
 os.environ.update(ENV)

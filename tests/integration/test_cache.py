@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 
@@ -180,3 +181,17 @@ async def test_the_meaning_check_does_not_wait_for_quota(ck):
     ctx = Ctx("tr_wait", await team_by_key(ck), {})
     t = time.perf_counter()
     assert await ask_json(ctx, "cache_check", "s", "u", 1.5) is None and time.perf_counter() - t < 1
+
+
+async def test_a_slow_embedding_becomes_a_miss_instead_of_a_wait(monkeypatch):
+    from tomato.gateway import embed
+
+    def slow(_):
+        time.sleep(0.6)
+        return [0.0]
+    monkeypatch.setattr(embed, "_run", slow)
+    monkeypatch.setattr(embed, "_model", object())
+    monkeypatch.setattr(embed, "MAX_WAIT_S", 0.15)
+    t = time.perf_counter()
+    got = await asyncio.gather(*[embed.embed(f"q{i}") for i in range(20)])
+    assert got == [None] * 20 and time.perf_counter() - t < 0.4

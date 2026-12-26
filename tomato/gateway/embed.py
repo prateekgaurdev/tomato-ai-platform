@@ -1,12 +1,21 @@
 """Turn text into 384 numbers, on our own CPU. No text leaves the server for this."""
 import asyncio
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 MAX_CHARS = 400                    # the model reads about 128 tokens and ignores the rest
-MAX_WAITING = 16
-_pool = ThreadPoolExecutor(2, thread_name_prefix="embed")
+MAX_WAITING, MAX_WAIT_S = 4, float(os.environ.get("EMBED_MAX_WAIT_S", "0.15"))
+
+
+def _polite() -> None:
+    """Embedding uses a whole CPU core. Let the thread that serves requests go first."""
+    if hasattr(os, "setpriority"):
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+
+
+_pool = ThreadPoolExecutor(1, thread_name_prefix="embed", initializer=_polite)
 _model = None
 _waiting = 0
 _warming = False
@@ -21,13 +30,16 @@ def _run(text: str) -> list[float]:
 
 
 async def embed(text: str) -> list[float] | None:
-    """None when too many are waiting: a slow cache lookup is worse than a miss."""
+    """None when it would take too long: a slow cache lookup is worse than a miss."""
     global _waiting
     if _warming or _waiting >= MAX_WAITING:
         return None
     _waiting += 1
     try:
-        return await asyncio.get_running_loop().run_in_executor(_pool, _run, text)
+        return await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(_pool, _run, text),
+                                      MAX_WAIT_S if _model else None)      # without warm(), the first call loads the model
+    except TimeoutError:
+        return None
     finally:
         _waiting -= 1
 

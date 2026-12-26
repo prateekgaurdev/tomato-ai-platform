@@ -172,7 +172,7 @@ The dashboard's metrics and the MCP tools use a database role that can only read
 What would break, in order:
 
 1. **Provider limits.** This is already the first limit today. Buy quota, add keys and a third provider.
-2. **CPU for embeddings.** They are most of the cost of a cache miss. Move them to their own service. Today, when more than 16 lookups are waiting, a request skips the similarity search and just asks a model.
+2. **CPU for embeddings.** They are most of the cost of a cache miss. Move them to their own service. Today a request waits at most 150 ms for its embedding. After that it skips the similarity search and asks a model.
 3. **Traces in Postgres.** Percentiles over millions of rows get slow. Move traces to ClickHouse and keep the ledger in Postgres.
 4. **One Redis.** Move the queues to a second one, then replicate the first.
 5. **One server.** The gateways keep no state of their own, so they can move behind a load balancer. Redis and Postgres become managed services.
