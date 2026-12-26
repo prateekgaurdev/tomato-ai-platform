@@ -25,7 +25,7 @@ PUBLIC_URL = _env("PUBLIC_URL", "http://localhost")
 
 INTERNAL_KEY = _env("INTERNAL_KEY")            # lets our own services act for a team; never leaves the server
 AGENT_GATEWAY_KEY = _env("AGENT_GATEWAY_KEY")  # the refund agent's ordinary team key
-SESSION_SECRET = _env("SESSION_SECRET", "dev-only")
+SESSION_SECRET = _env("SESSION_SECRET")
 ADMIN_PASSWORD = _env("ADMIN_PASSWORD")
 JUDGE_PASSWORD = _env("JUDGE_PASSWORD")
 MCP_TOKEN = _env("MCP_TOKEN")
@@ -37,5 +37,5 @@ PROVIDER_DAILY_CALLS = {
     "gemini": int(_env("GEMINI_DAILY_CALLS", "3000")),
     "mock": 10_000_000,
 }
-SHARED_POOL_PCT = 40                           # lab, agent, evals and shadow may use this much of the cap
+DAILY_SHARES_PCT = {"team": 30, "outside": 75, "evals": 20, "demo": 40}      # see budget.no_quota
 PLATFORM_DAILY_CAP_MICRO = int(float(_env("PLATFORM_DAILY_CAP_INR", "500")) * 1_000_000)

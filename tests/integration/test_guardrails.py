@@ -105,3 +105,10 @@ async def test_prompt_variables_are_hidden_from_the_topic_check_too(http):
     r = await with_ref(http, k, name="call-back", variables={"who": "Asha, 9812345671"})
     got = json.dumps([x["body"] for x in await received()])
     assert r.status_code == 200 and "content policy" in got and "9812345671" not in got
+
+
+@pytest.mark.parametrize("word", ["none", "", "NULL"])
+async def test_a_model_that_writes_none_as_text_means_no_topic(http, word):
+    k = await new_team(blocked_topics=["politics"])
+    await mock(rules=[{"match": "content policy", "reply": json.dumps({"topic": word}), "times": 9}])
+    assert (await ask(http, k, text=f"plain question {word}")).status_code == 200

@@ -1,4 +1,5 @@
 import asyncio
+import time
 import uuid
 
 import pytest
@@ -181,3 +182,80 @@ async def test_waiting_for_quota_never_floods_the_providers(http, key):
     await mock({"groq": "busy", "gemini": "busy"})                    # "try again in 1 second", every time
     r = await ask(http, key)
     assert r.status_code == 503 and len(await received()) <= 12
+
+
+async def test_a_429_does_not_count_as_one_of_our_daily_calls(http, key):
+    from tests.conftest import redis_client
+    await mock({"groq": "rate"})
+    await ask(http, key)
+    keys = [k async for k in redis_client().scan_iter("cap:groq:*:all")]
+    assert [int(await redis_client().get(k)) for k in keys] == [0]
+
+
+async def test_a_resting_model_is_not_called_again(http, key):
+    await mock({"groq": "quota", "gemini": "quota"})                  # "try again in 10 minutes"
+    await ask(http, key)
+    before = len(await received())
+    r = await ask(http, key)
+    assert r.status_code == 503 and int(r.headers["retry-after"]) > 60 and len(await received()) == before
+    assert r.headers["x-tomato-attempts"] == "0"                       # skipped models are not calls
+
+
+async def test_a_429_during_a_breaker_test_frees_the_test_slot(http, key):
+    now = time.time()
+    for _ in range(5):
+        await breaker.record("global", "groq", False, now=now - 20)
+    await mock({"groq": "rate"})
+    assert (await ask(http, key, model="openai/gpt-oss-20b")).status_code == 200
+    assert "openai/gpt-oss-20b" in [x["body"]["model"] for x in await received("groq")]
+    assert await breaker.allow("global", "groq") == "probe"
+
+
+async def test_a_bug_in_the_middle_of_a_call_gives_the_money_back(key, monkeypatch):
+    from tomato.common.config_store import team_by_key
+    from tomato.gateway import attempt, budget
+    from tomato.gateway.context import Ctx
+    team = await team_by_key(key)
+    body = {"messages": [{"role": "user", "content": "x"}]}
+
+    async def broken(*_):
+        raise RuntimeError("bug")
+    monkeypatch.setattr(attempt, "_call", broken)
+    with pytest.raises(RuntimeError):
+        await attempt.run(Ctx("tr_bug", team, body, requested_model="auto"), body, stream=False)
+    assert (await budget.usage(team))["reserved"] == 0
+
+
+async def test_daily_calls_are_shared_so_nobody_can_take_them_all(stack, monkeypatch):
+    from tomato.common import settings
+    from tomato.gateway import budget
+    monkeypatch.setitem(settings.PROVIDER_DAILY_CALLS, "groq", 100)
+    for _ in range(30):
+        await budget.count_call("groq", "api", "team-a")
+    assert await budget.no_quota("groq", "api", "team-a") == "team_share"      # one team: at most 30%
+    assert await budget.no_quota("groq", "api", "team-b") == ""
+    for i in range(45):
+        await budget.count_call("groq", "api", f"team-{i}")
+    assert await budget.no_quota("groq", "api", "team-new") == "daily_cap"     # all outside keys: at most 75%
+    assert await budget.no_quota("groq", "shared", "agent") == ""              # the demo pages still work
+
+
+async def test_evals_have_their_own_smaller_share(stack, monkeypatch):
+    from tomato.common import settings
+    from tomato.gateway import budget
+    monkeypatch.setitem(settings.PROVIDER_DAILY_CALLS, "groq", 100)
+    for _ in range(20):
+        await budget.count_call("groq", "evals", "team-j")
+    assert await budget.no_quota("groq", "evals", "team-k") == "daily_cap"
+    assert await budget.no_quota("groq", "api", "team-j") == "" == await budget.no_quota("groq", "shared", "agent")
+
+
+async def test_using_up_the_daily_share_is_explained(http, key):
+    from tests.conftest import redis_client
+    from tomato.common.config_store import team_by_key
+    from tomato.gateway.budget import period_key
+    team, day = await team_by_key(key), period_key("day", time.time())
+    for p in ("groq", "gemini"):
+        await redis_client().set(f"cap:{p}:{day}:{team.team_id}", 10**7)
+    r = await ask(http, key)
+    assert r.status_code == 429 and r.json()["error"]["code"] == "daily_limit_reached" and int(r.headers["retry-after"]) > 0

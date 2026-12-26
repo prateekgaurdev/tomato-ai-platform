@@ -59,17 +59,19 @@ The whole path is in [`pipeline.py`](tomato/gateway/pipeline.py), from `chat` to
 | `fastest` | Recent time to first token. An old reading fades over 10 minutes, so a slow model gets another chance |
 | `best_quality` | A quality score that an admin sets |
 
-The first two choices are always from different providers.
+The first two choices are from different providers, unless one is resting after a 429.
 
 | What went wrong | What we do | Counts against the breaker |
 |---|---|---|
 | Connection error or 5xx | Try once more after a short random pause, then the next model | Yes |
 | Timeout | The next model at once: the caller has waited long enough | Yes |
-| 429 | The next model at once, and rest this one for as long as the provider asked | No |
+| 429 | The next model at once. This one is not called again until the time the provider named, by any request | No |
 | 401, 403, 404 | The next model | Yes |
 | 400 | One other provider, because some 400s are one provider's own rule | No |
 
-**When everyone says 429:** free limits are per minute, so "try again in 6 seconds" is common. If a provider will be ready within 25 seconds, the request waits and tries again. Otherwise the caller gets a 503 with an honest `Retry-After`.
+**When everyone says 429:** free limits are per minute, so "try again in 6 seconds" is common. If a provider will be ready within 25 seconds, the request waits and tries again. Otherwise the caller gets a 503 with an honest `Retry-After`. One request makes at most 12 calls in total, and a model whose provider just broke goes to the end of the list.
+
+**Our own daily limit.** Each provider has a daily number of calls that we allow ourselves, and it is shared out: one team can use 30% of it, all outside callers together 75%, evals 20%, and our demo pages 40%. So one busy key cannot use up the platform for the others, and the demo pages always have at least a quarter left. A 429 from the provider does not count.
 
 **Tool calls across providers.** Gemini rejects a history of tool calls made by Groq, because it expects its own signature on each one. The Gemini adapter adds the documented placeholder. Without it, no agent could move from Groq to Gemini in the middle of a conversation.
 
@@ -117,7 +119,7 @@ The threshold can be low because gates 4 and 5 follow it. The [README](README.md
 
 ## Guardrails
 
-- **Personal data** is found by code, not by a model. Digits from any script become 0 to 9 first, invisible characters are removed, and number words are joined, including "double nau". The redacted copy is the only one that reaches a provider, Redis, Postgres or a log.
+- **Personal data** is found by code, not by a model. Digits from any script become 0 to 9 first, invisible characters are removed, and number words are joined, including "double nau". Keys inside JSON are checked as well as values, and message fields we do not know are dropped, so nothing can travel in them. The redacted copy is the only one that reaches a provider, Redis, Postgres or a log.
 - **Blocked topics:** a word match blocks at once. Otherwise a small model decides. If it cannot answer, we refuse.
 - **JSON schema:** checked here, whatever the provider claims. The errors go back to the model once.
 
@@ -134,7 +136,7 @@ A version may go live only if a finished eval on the same examples shows average
 **One refund, even when a provider dies halfway:**
 - Postgres has a unique constraint on each order item. A second attempt gets the first refund back.
 - Every step is saved before the next one starts, so the next model continues from the ledger's result and does not start again.
-- Before a reply is sent, code compares its amounts and claims with the ledger. If they do not match, the customer gets a message built from the ledger.
+- Before a reply is sent, code compares its amounts and claims with the ledger. "Refunded" must be true for the order it is said about. If they do not match, the customer gets a message built from the ledger.
 
 ## Data
 
@@ -150,6 +152,8 @@ A version may go live only if a finished eval on the same examples shows average
 | `audit_log` | Who changed what |
 | `shop.*` | Made-up customers, orders, refunds and saved agent steps |
 
+The worker deletes visitor chats and test teams after 7 days, traces after 45 days, and traces of 429s after 2 days. The bill is never deleted.
+
 The dashboard's metrics and the MCP tools use a database role that can only read.
 
 ## Choices we would defend
@@ -157,7 +161,7 @@ The dashboard's metrics and the MCP tools use a database role that can only read
 | Choice | Instead of | Why |
 |---|---|---|
 | Refuse when Redis is down | Serve without limits | An uncontrolled bill is one of the problems we were asked to solve |
-| Reserve the most a call could cost | Check the balance, then spend | Parallel requests cannot overspend. Near the limit, a request that would have fit may be refused |
+| Reserve a high estimate of the cost | Check the balance, then spend | The hold assumes 2 letters per token, about twice what normal text needs, so parallel requests cannot spend the same rupee. Near the limit, a request that would have fit may be refused |
 | Three checks on a cache hit | A high similarity threshold | A high threshold still confuses ₹500 with ₹5,000, and misses real rewordings |
 | Embeddings on our own CPU | An embeddings API | No customer text leaves for this, at the price of about 25 ms and 600 MB per gateway |
 | Postgres for traces | ClickHouse | One less system at this size |

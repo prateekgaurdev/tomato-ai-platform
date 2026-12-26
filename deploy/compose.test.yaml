@@ -2,6 +2,7 @@ name: tomato-test
 services:
   postgres:
     image: pgvector/pgvector:pg17
+    command: postgres -c max_connections=400        # scripts/test.sh runs ten stacks side by side
     environment: {POSTGRES_USER: tomato, POSTGRES_PASSWORD: test, POSTGRES_DB: tomato_test}
     ports: ["127.0.0.1:55432:5432"]
     tmpfs: [/var/lib/postgresql/data]

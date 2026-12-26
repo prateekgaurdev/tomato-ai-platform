@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from ..common import db, errors
 from ..common.errors import ApiError
 from ..common.redis import client
+from ..common.text import read_json
 from . import catalog, embed, pipeline, sse, trace
 
 
@@ -44,7 +45,7 @@ async def feedback(request: Request):
     """Thumbs up (1) or down (-1) for one answer. Feeds the A/B comparison."""
     team, _ = await pipeline.authenticate(request)
     try:
-        body = await request.json()
+        body = read_json(await request.body())
         trace_id, score = str(body["trace_id"]), body["score"]
     except (ValueError, KeyError, TypeError):
         raise ApiError(400, "invalid_request", "Send {\"trace_id\": \"tr_...\", \"score\": 1 or -1}.") from None

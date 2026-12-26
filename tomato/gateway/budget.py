@@ -42,10 +42,10 @@ async def check_rpm(team: TeamConfig) -> None:
 
 
 def estimate_prompt(body: dict) -> int:
-    """An upper bound on prompt tokens, without a tokenizer. Non-Latin text costs about a token per character."""
+    """A generous guess at prompt tokens, without a tokenizer: 2 Latin letters, 1 Hindi letter or a third of an emoji per token."""
     text = json.dumps([body.get("messages"), body.get("tools"), body.get("response_format")], ensure_ascii=False)
-    ascii_chars = sum(1 for ch in text if ord(ch) < 128)
-    return ascii_chars // 3 + (len(text) - ascii_chars) + 100
+    ascii_chars, emoji = sum(ch < "\x80" for ch in text), sum(ch > "\uffff" for ch in text)
+    return ascii_chars // 2 + (len(text) - ascii_chars) + 2 * emoji + 100
 
 
 async def _rebuild(team: TeamConfig, now: float) -> None:
@@ -56,7 +56,7 @@ async def _rebuild(team: TeamConfig, now: float) -> None:
         "from usage_ledger where team_id=$1::uuid and period_key=$2", team.team_id, pk)
     r, k = client(), key(team, now)
     if await r.hsetnx(k, "spent", row["c"]):
-        await r.hset(k, mapping={"tokens": row["t"], "reserved": 0, "rtokens": 0})
+        await r.hset(k, "tokens", row["t"])
     await r.expire(k, 40 * 86400)
 
 
@@ -147,24 +147,37 @@ async def usage(team: TeamConfig, now: float | None = None) -> dict:
     return {k: int(h.get(k, 0)) for k in ("spent", "tokens", "reserved")}
 
 
-async def provider_has_quota(provider: str, pool: str) -> bool:
-    """Our own daily call cap per provider. Demo pages share 40% of it, so they cannot starve real API keys."""
+async def no_quota(provider: str, pool: str, team_id: str) -> str:
+    """Why this caller may not call the provider any more today, or "". Our own cap, below the provider's.
+
+    The cap is shared out so that nobody can use it all: one team gets 30%, all outside callers together 75%,
+    evals 20%, and our demo pages 40%. So 25% is always left for the demo pages.
+    """
     day, cap = period_key("day", time.time()), settings.PROVIDER_DAILY_CALLS[provider]
-    r = client()
-    async with r.pipeline(transaction=False) as p:
-        p.get(f"cap:{provider}:{day}:all")
-        p.get(f"cap:{provider}:{day}:shared")
+    async with client().pipeline(transaction=False) as p:
+        for who in ("all", "shared", "evals", team_id):
+            p.get(f"cap:{provider}:{day}:{who}")
         p.get(f"spend:all:{day}")
-        total, shared, spent = (int(x or 0) for x in await p.execute())
-    if provider != "mock" and spent >= settings.PLATFORM_DAILY_CAP_MICRO:
-        return False
-    return total < cap and (pool != "shared" or shared < cap * settings.SHARED_POOL_PCT // 100)
+        total, demo, evals, team, spent = (int(x or 0) for x in await p.execute())
+    if total >= cap or (provider != "mock" and spent >= settings.PLATFORM_DAILY_CAP_MICRO):
+        return "daily_cap"
+    share = {k: cap * pct // 100 for k, pct in settings.DAILY_SHARES_PCT.items()}
+    if pool == "shared":
+        return "daily_cap" if demo >= share["demo"] else ""
+    if total - demo >= share["outside"] or (pool == "evals" and evals >= share["evals"]):
+        return "daily_cap"
+    return "team_share" if pool == "api" and team >= share["team"] else ""
 
 
-async def count_call(provider: str, pool: str) -> None:
+async def count_call(provider: str, pool: str, team_id: str, by: int = 1) -> None:
     day = period_key("day", time.time())
     async with client().pipeline(transaction=False) as p:
-        for which in ("all", "shared") if pool == "shared" else ("all",):
-            p.incr(f"cap:{provider}:{day}:{which}")
-            p.expire(f"cap:{provider}:{day}:{which}", 3 * 86400)
+        for who in ("all", team_id if pool == "api" else pool):
+            p.incrby(f"cap:{provider}:{day}:{who}", by)
+            p.expire(f"cap:{provider}:{day}:{who}", 3 * 86400)
         await p.execute()
+
+
+def until_midnight(now: float | None = None) -> int:
+    d = dt.datetime.fromtimestamp(time.time() if now is None else now, IST)
+    return 86400 - (d.hour * 3600 + d.minute * 60 + d.second)

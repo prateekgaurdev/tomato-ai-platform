@@ -131,3 +131,14 @@ async def test_history_can_be_read_back_and_input_is_limited(http, shop):
     assert [m["role"] for m in d["messages"]] == ["user", "assistant"] and len(d["orders"]) >= 3
     assert (await http.post(AGENT + "/agent/api/chat", json={"session_id": sid, "message": "x" * 5000})).status_code == 400
     assert (await http.post(AGENT + "/agent/api/chat", json={"session_id": "nope", "message": "x"})).status_code == 404
+
+
+@pytest.mark.parametrize("args", ['{"order_id": "ORDER", "item_ids": [99999999999], "reason": "cold"}', '{"order_id": "ORDER", "item_ids": [1e999], "reason": "cold"}',
+                                  '{"order_id": "ORDER\\u0000", "item_ids": [1], "reason": "cold"}', '[1]', '{"order_id": "ORDER", "item_ids": 5}'])
+async def test_a_bad_tool_argument_never_locks_the_chat(http, shop, args):
+    sid, o = shop
+    call = {"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "issue_refund", "arguments": args.replace("ORDER", o["cold"].id)}}]}
+    await mock(rules=[{"match": "it was cold", "reply": call}, {"match": '"tool"', "reply": "Which item was it?"}])
+    await chat(http, sid, "it was cold")
+    await mock()
+    assert (await chat(http, sid, "hello again"))["reply"] and not await refunds(o["cold"].id)

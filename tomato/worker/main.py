@@ -123,11 +123,14 @@ async def every(seconds: float, job, *args) -> None:
 
 
 async def tidy() -> None:
-    """Delete what has expired: test teams, visitor shops and cached answers."""
+    """Delete what has expired: test teams, visitor shops and chats, cached answers and old traces. The bill is kept."""
     p = await db.pool()
     await p.execute("delete from cache_entries where expires_at < now()")
     await p.execute("delete from teams where expires_at < now()")
     await p.execute("delete from shop.customers where expires_at < now()")
+    await p.execute("delete from shop.agent_steps where created_at < now() - interval '7 days'")
+    await p.execute("delete from traces where ts < now() - interval '45 days' or (status = 429 and ts < now() - interval '2 days')")
+    await p.execute("delete from shadow_results where created_at < now() - interval '45 days'")
 
 
 async def main() -> None:

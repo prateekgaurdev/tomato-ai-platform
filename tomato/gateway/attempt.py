@@ -66,6 +66,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
     first_400: ProviderError | None = None
     no_money: ApiError | None = None
     refused_by: set[str] = set()
+    limits: set[str] = set()                                       # which of our own daily limits stopped a call
     failing: set[str] = set()                                      # providers that broke during this request
     ready_at: dict[str, float] = {}                                # model -> when its provider will take calls again
 
@@ -77,6 +78,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
             res = None if fake else await budget.reserve(ctx.team, m, prompt, wanted_output(body, m))
         except ApiError as e:
             no_money = no_money or e
+            await breaker.record(scope, m.provider, None)
             return None
         for again in (False, True):
             if tried >= MAX_ATTEMPTS or time.perf_counter() - started > DEADLINE_S:
@@ -86,7 +88,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
             try:
                 if fake:
                     raise ProviderError("server", 503, "forced failure from the X-Tomato-Chaos header")
-                await budget.count_call(m.provider, ctx.pool)
+                await budget.count_call(m.provider, ctx.pool, ctx.team.team_id)
                 opened = await _call(m, {**body, "max_completion_tokens": res.max_output}, stream)
             except (TimeoutError, ProviderError, StopAsyncIteration) as e:
                 if not isinstance(e, ProviderError):
@@ -100,6 +102,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
                     await breaker.record(scope, m.provider, False)
                 if e.kind == "rate_limit":
                     await router.cool_down(m, e.retry_after)
+                    await budget.count_call(m.provider, ctx.pool, ctx.team.team_id, by=-1)      # it did no work for us
                     ready_at[m.name] = time.perf_counter() + e.retry_after
                 if e.kind == "bad_request":
                     first_400 = first_400 or e
@@ -115,6 +118,11 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
                 ctx.provider_ms += pause * 1000
                 await asyncio.sleep(pause)
                 continue
+            except Exception:                                      # a bug of ours must not keep the team's money
+                if res:
+                    await budget.release(res)
+                await breaker.record(scope, m.provider, None)
+                raise
             ms = (time.perf_counter() - t) * 1000
             ctx.provider_ms += ms
             ctx.provider_ttft_ms = ms
@@ -126,6 +134,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
             return opened
         if res:
             await budget.release(res)
+        await breaker.record(scope, m.provider, None)
         return None
 
     def skip(m: ModelRow, why: str, ms: float = 0) -> None:
@@ -138,12 +147,19 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
             left.remove(m)
             if tried >= MAX_ATTEMPTS or len(refused_by) >= 2 or m.provider in refused_by:
                 continue
+            if m.provider not in ctx.chaos:
+                if rest := await router.resting(m):
+                    ready_at[m.name] = time.perf_counter() + rest
+                    skip(m, "resting")
+                    continue
+                if why := await budget.no_quota(m.provider, ctx.pool, ctx.team.team_id):
+                    limits.add(why)
+                    skip(m, why)
+                    continue
             gate = "yes" if m.provider in ctx.chaos else await breaker.allow(_scope(ctx, m.provider), m.provider)
             if gate == "no":
                 skipped.append(m)
                 skip(m, "breaker_open")
-            elif not await budget.provider_has_quota(m.provider, ctx.pool):
-                skip(m, "daily_cap")
             elif opened := await attempt(m, gate):
                 return opened
         return None
@@ -177,5 +193,8 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
         raise ApiError(400, "provider_rejected_request", f"The provider rejected this request: {first_400.message}")
     if no_money and tried == 0:
         raise no_money
+    if "team_share" in limits and tried == 0 and not ready_at:
+        raise ApiError(429, "daily_limit_reached", "This team has used its share of today's model calls. It resets at midnight IST.",
+                       retry_after=budget.until_midnight())
     raise ApiError(503, "all_providers_failed", "No provider could answer this request. Try again shortly.",
                    retry_after=max(5, round(min(ready_at.values(), default=0) - time.perf_counter())))

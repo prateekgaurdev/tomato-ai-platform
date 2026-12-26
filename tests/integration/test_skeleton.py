@@ -67,3 +67,67 @@ async def test_each_refused_key_gets_its_own_error():
             await authenticate(Request({"type": "http", "headers": []}))
         seen.append(e.value)
     assert seen[0] is not seen[1] and seen[0].status == 401
+
+
+async def raw(http, key, body: str, url=None):
+    return await http.post((url or GW) + "/v1/chat/completions", headers=bearer(key), content=body.encode())
+
+
+@pytest.mark.parametrize("body", [
+    '{"messages": [{"role": "user", "content": [{"type": "text", "text": null}]}]}',
+    '{"messages": [{"role": "user", "content": "x"}], "temperature": NaN}',
+    '{"messages": [{"role": "user", "content": "x"}], "temperature": 1e999}',
+    '{"messages": [{"role": "user", "content": "x"}], "metadata": ' + "[" * 5000 + "]" * 5000 + "}",
+    '{"messages": [{"role": "user", "content": "x"}], "metadata": ' + "[" * 700 + "]" * 700 + "}",
+])
+async def test_strange_bodies_get_a_clear_400(http, body):
+    from tests.conftest import new_team
+    r = await raw(http, await new_team(cache_enabled=True), body)
+    assert r.status_code == 400 and r.json()["error"]["type"] == "invalid_request_error", r.text[:200]
+
+
+@pytest.mark.parametrize("body", ['{"budget_inr": NaN}', "[" * 5000 + "]" * 5000, '{"rpm": 1e999}'])
+async def test_strange_eval_team_bodies_get_a_clear_400(http, body):
+    r = await http.post(CTL + "/api/eval/team", content=body.encode())
+    assert r.status_code == 400 and r.json()["error"]["message"]
+
+
+async def test_a_topic_with_an_invisible_zero_byte_is_accepted(http):
+    r = await http.post(CTL + "/api/eval/team", json={"blocked_topics": ["poli\u0000tics"]})
+    assert r.status_code == 200
+
+
+async def test_a_bug_still_answers_in_the_openai_shape(monkeypatch):
+    from starlette.requests import Request
+
+    from tomato.gateway import pipeline
+
+    async def broken(_):
+        raise RuntimeError("9812345670")
+    monkeypatch.setattr(pipeline, "authenticate", broken)
+    r = await pipeline.chat(Request({"type": "http", "headers": []}))
+    assert r.status_code == 500 and b"internal_error" in r.body and b"98123" not in r.body
+
+
+async def test_an_unknown_path_answers_in_the_openai_shape(http):
+    r = await http.get(GW + "/v1/nothing-here")
+    assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
+
+
+async def test_a_key_works_with_no_cache_when_postgres_is_away(monkeypatch, key):
+    from tomato.common import db
+    from tomato.common.config_store import team_by_key
+    from tomato.gateway import cache
+    from tomato.gateway.context import Ctx
+
+    async def away(*_):
+        raise OSError("no database")
+
+    async def vector(_):
+        return [0.1] * 384
+    team = await team_by_key(key)
+    monkeypatch.setattr(db, "pool", away)
+    monkeypatch.setattr(cache, "embed", vector)
+    look = cache.Lookup(Ctx("tr_x", team, {"messages": [{"role": "user", "content": "How long is a refund?"}]}))
+    assert await look.find() is None and look.ctx.cache_reason == "store unavailable"
+    await look.save({"model": "m", "choices": [{"finish_reason": "stop", "message": {"content": "2 days"}}]})

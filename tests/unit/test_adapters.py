@@ -59,3 +59,8 @@ def test_provider_errors_are_understood_and_hide_the_account():
     assert e.retry_after == 34
     e = error_from_status(400, '{"error": {"message": "Failed to validate JSON.", "code": "json_validate_failed"}}', {})
     assert e.kind == "bad_output"                                      # the model's mistake, not the caller's
+
+
+def test_a_bad_tool_call_written_by_the_model_is_not_the_callers_fault():
+    from tomato.gateway.providers.base import error_from_status
+    assert error_from_status(400, '{"error": {"message": "Failed to call a function", "code": "tool_use_failed"}}', {}).kind == "bad_output"

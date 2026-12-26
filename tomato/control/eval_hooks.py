@@ -8,6 +8,7 @@ from ..common import settings
 from ..common.config_store import create_team
 from ..common.errors import ApiError
 from ..common.money import MICRO
+from ..common.text import read_json
 from ..gateway.providers import REAL
 from .ratelimit import per_ip
 
@@ -34,7 +35,7 @@ async def make_team(request: Request):
     await per_ip(request, "eval-team", 30, 60)
     raw = await request.body()
     try:
-        body = await request.json() if raw.strip() else {}
+        body = read_json(raw) if raw.strip() else {}
     except ValueError:
         raise ApiError(400, "invalid_request", "The request body is not valid JSON.") from None
     if not isinstance(body, dict):

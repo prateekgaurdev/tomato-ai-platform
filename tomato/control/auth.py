@@ -10,6 +10,8 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from ..common import settings
 from ..common.errors import ApiError
 
+if not settings.SESSION_SECRET:                  # without it anyone could sign their own admin cookie
+    raise RuntimeError("SESSION_SECRET is empty. Run: python scripts/make_env.py")
 COOKIE, MAX_AGE = "tomato_session", 7 * 86400
 _signer = URLSafeTimedSerializer(settings.SESSION_SECRET, salt="dashboard")
 

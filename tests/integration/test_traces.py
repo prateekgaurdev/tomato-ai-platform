@@ -129,3 +129,17 @@ def test_a_huge_request_is_not_copied_to_the_shadow_model():
                   model=SimpleNamespace(name="openai/gpt-oss-20b"))
         trace.shadow(ctx, "ok")
         assert trace._queue.qsize() == copies
+
+
+async def test_old_rows_are_deleted(http, key):
+    from tomato.worker.main import tidy
+    p, ids = await db.pool(), []
+    for status, days in ((200, 50), (200, 10), (429, 3), (429, 1)):
+        ids.append("tr_old" + uuid.uuid4().hex)
+        await p.execute("insert into traces (trace_id, ts, team_id, status) values ($1, now() - make_interval(days => $2), $3::uuid, $4)",
+                        ids[-1], days, (await team_by_key(key)).team_id, status)
+    sid = "s-" + uuid.uuid4().hex
+    await p.execute("insert into shop.agent_steps (session_id, seq, message, created_at) values ($1, 1, '{}', now() - interval '8 days'), ($1, 2, '{}', now())", sid)
+    await tidy()
+    assert [bool(await get(i)) for i in ids] == [False, True, False, True]
+    assert await p.fetchval("select array_agg(seq) from shop.agent_steps where session_id=$1", sid) == [2]

@@ -7,6 +7,7 @@
 """
 import hashlib
 import json
+import logging
 import re
 import time
 
@@ -18,6 +19,7 @@ from .factcheck import conflict, facts
 from .internal import ask_json
 from .topics import user_text
 
+log = logging.getLogger("tomato.gateway")
 ORDER_ID = re.compile(r"\b[A-Z]{2,6}-?\d{3,}\b|\border\s*(?:id|no|number|#)\s*\S*\d", re.I)
 PERSONAL = re.compile(r"(?<!\w)(?:my|our|mera|meri|mere|hamara|humara|मेरा|मेरी|मेरे|हमारा)\s+(?:\S+\s+){0,2}?"
                       r"(?:orders?|refunds?|deliver\w*|payments?|wallet|balance|address|bills?|invoices?|bookings?|cart|"
@@ -84,11 +86,12 @@ class Lookup:
         if self.vector is None:
             ctx.cache_reason = "busy"
             return None
-        rows = await (await db.pool()).fetch(
-            """select query_text, response, 1 - (embedding <=> $3::text::vector) as score,
-                 extract(epoch from expires_at - now())::int as seconds_left from cache_entries
-               where team_id = $1::uuid and scope_hash = $2 and expires_at > now()
-               order by embedding <=> $3::text::vector limit 3""", ctx.team.team_id, self.scope, str(self.vector))
+        try:
+            rows = await self._nearest()
+        except Exception as e:                       # the cache only saves money: without its store we ask a model
+            log.warning("cache store unavailable: %s", type(e).__name__)
+            ctx.cache_reason = "store unavailable"
+            return None
         near = [r for r in rows if r["score"] >= ctx.team.cache_threshold]
         if not near:
             ctx.cache_reason = f"nothing close ({rows[0]['score']:.2f})" if rows else "nothing stored"
@@ -109,6 +112,13 @@ class Lookup:
         await client().set(self.key, json.dumps(best["response"], ensure_ascii=False), ex=max(1, best["seconds_left"]))
         return best["response"]
 
+    async def _nearest(self) -> list:
+        return await (await db.pool()).fetch(
+            """select query_text, response, 1 - (embedding <=> $3::text::vector) as score,
+                 extract(epoch from expires_at - now())::int as seconds_left from cache_entries
+               where team_id = $1::uuid and scope_hash = $2 and expires_at > now()
+               order by embedding <=> $3::text::vector limit 3""", self.ctx.team.team_id, self.scope, str(self.vector))
+
     async def save(self, response: dict) -> None:
         """Only whole, ordinary answers are worth repeating."""
         c = response["choices"][0]
@@ -118,11 +128,14 @@ class Lookup:
         ttl = self.ctx.team.cache_ttl_s
         await client().set(self.key, json.dumps(keep, ensure_ascii=False), ex=ttl)
         if self.vector:
-            await (await db.pool()).execute(
-                """insert into cache_entries (team_id, scope_hash, query_hash, query_text, embedding, response, expires_at)
-                   values ($1::uuid,$2,$3,$4,$5::text::vector,$6, now() + make_interval(secs => $7))
-                   on conflict (team_id, scope_hash, query_hash) do update set response = $6, expires_at = excluded.expires_at""",
-                self.ctx.team.team_id, self.scope, self.hash, self.q, str(self.vector), keep, float(ttl))
+            try:
+                await (await db.pool()).execute(
+                    """insert into cache_entries (team_id, scope_hash, query_hash, query_text, embedding, response, expires_at)
+                       values ($1::uuid,$2,$3,$4,$5::text::vector,$6, now() + make_interval(secs => $7))
+                       on conflict (team_id, scope_hash, query_hash) do update set response = $6, expires_at = excluded.expires_at""",
+                    self.ctx.team.team_id, self.scope, self.hash, self.q, str(self.vector), keep, float(ttl))
+            except Exception as e:                   # the caller has a paid answer: never lose it over a copy
+                log.warning("cache store unavailable: %s", type(e).__name__)
 
 
 def as_new(ctx: Ctx, stored: dict) -> dict:

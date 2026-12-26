@@ -28,9 +28,10 @@ async def allow(scope: str, provider: str, now: float | None = None, force: bool
     return (await run_script("breaker", [_key(scope, provider)], ["force" if force else "allow", now]))[0]
 
 
-async def record(scope: str, provider: str, ok: bool, now: float | None = None) -> None:
+async def record(scope: str, provider: str, ok: bool | None, now: float | None = None) -> None:
+    """ok=None: the call said nothing about health (a 429, a bad request), so only give the test slot back."""
     now = time.time() if now is None else now
-    what, _ = await run_script("breaker", [_key(scope, provider)], ["ok" if ok else "fail", now])
+    what, _ = await run_script("breaker", [_key(scope, provider)], [{True: "ok", False: "fail", None: "free"}[ok], now])
     if what:
         await _event(scope, provider, what, now)
 

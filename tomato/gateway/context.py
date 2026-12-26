@@ -13,7 +13,7 @@ class Ctx:
     t0: float = field(default_factory=time.perf_counter)
     ts: float = field(default_factory=time.time)
     purpose: str = "answer"
-    pool: str = "api"
+    pool: str = "api"                          # whose share of the daily calls: api, evals or shared (our demo pages)
     parent_id: str | None = None
     patient: bool = True                       # wait a few seconds for provider quota; helper calls do not
     pinned: bool = False                       # evals: this exact model or an error, never a fallback
@@ -56,7 +56,7 @@ class Ctx:
 
     def headers(self) -> dict:
         h = {"X-Tomato-Trace-Id": self.trace_id, "X-Tomato-Cache": self.cache_status,
-             "X-Tomato-Attempts": str(len(self.attempts))}
+             "X-Tomato-Attempts": str(sum(not a.get("skipped") for a in self.attempts))}
         if self.cache_reason:
             h["X-Tomato-Cache-Reason"] = self.cache_reason
         if self.model:

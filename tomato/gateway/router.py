@@ -32,6 +32,11 @@ async def cool_down(m: ModelRow, seconds: int) -> None:
     await client().set(f"cool:{m.name}", "1", ex=max(1, seconds))
 
 
+async def resting(m: ModelRow) -> float:
+    """Seconds until this model may be called again after a "too many requests" answer. 0 = now."""
+    return max(0, await client().pttl(f"cool:{m.name}")) / 1000
+
+
 def order(models: list[ModelRow], policy: str, prompt_tokens: int, latency: dict[str, float]) -> list[ModelRow]:
     if policy == "fastest":
         ranked = sorted(models, key=lambda m: latency.get(m.name, m.seed_ms))

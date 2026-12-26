@@ -37,7 +37,7 @@ def error_from_status(status: int, text: str, headers) -> ProviderError:
         d = json.loads(text)
         d = d[0] if isinstance(d, list) else d
         text = d["error"]["message"] if isinstance(d.get("error"), dict) else text
-        if d["error"].get("code") == "json_validate_failed":      # the model wrote bad JSON: not the caller's fault
+        if d["error"].get("code") in ("json_validate_failed", "tool_use_failed"):      # the model's mistake, not the caller's
             kind = "bad_output"
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         pass

@@ -77,3 +77,9 @@ async def test_ask_the_platform_answers_from_the_same_functions(http):
     await c.aclose()
     assert r["answer"] == "See the table." and r["used"][0]["tool"] == "top_spenders" and r["used"][0]["result"]
     assert "spend_inr" in str((await received())[-1]["body"])
+
+
+async def test_a_judge_can_see_the_token_to_connect_a_client(stack):
+    from tests.integration.test_control import login
+    c = await login("judge")
+    assert (await c.get(CTL + "/api/admin/me")).json()["mcp_token"] == ENV["MCP_TOKEN"]

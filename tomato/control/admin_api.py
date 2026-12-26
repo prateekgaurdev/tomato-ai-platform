@@ -12,6 +12,7 @@ from ..common.config_store import add_key, create_team, publish_team, team_by_id
 from ..common.errors import ApiError
 from ..common.money import MICRO
 from ..common.sample import add_sample
+from ..common.text import read_json
 from ..evals import gate
 from ..evals.runner import start_run
 from ..evals.scoring import summarise
@@ -29,7 +30,7 @@ Me = Depends(current)
 
 async def _json(request: Request) -> dict:
     try:
-        d = await request.json()
+        d = read_json(await request.body())
     except ValueError:
         d = None
     if not isinstance(d, dict):
@@ -119,7 +120,8 @@ async def logout(response: Response, u: User = Me):
 
 @router.get("/me")
 async def me(u: User = Me):
-    return {"role": u.role, "csrf": u.csrf, "usd_inr": settings.USD_INR, "providers": ["groq", "gemini"], "public_url": settings.PUBLIC_URL}
+    return {"role": u.role, "csrf": u.csrf, "usd_inr": settings.USD_INR, "providers": ["groq", "gemini"], "public_url": settings.PUBLIC_URL,
+            "mcp_token": settings.MCP_TOKEN}
 
 
 # Overview and traces -------------------------------------------------------------------------

@@ -2,7 +2,9 @@
 import asyncio
 import hmac
 import json
+import logging
 import time
+import traceback
 import uuid
 
 from starlette.requests import Request
@@ -10,15 +12,16 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from ..common import settings
 from ..common.config_store import team_by_id, team_by_key
-from ..common.errors import REDIS_ERROR, ApiError, render
+from ..common.errors import REDIS_ERROR, ApiError, internal_error, render
 from ..common.redis import REDIS_DOWN
-from ..common.text import scrub
+from ..common.text import read_json
 from ..common.types import TeamConfig, Usage
 from . import attempt, budget, cache, catalog, experiments, prompts, router, schema_repair, sse, topics, trace
 from .context import Ctx
 from .redact import RedactionState, redact_body, redact_text
 
 MAX_BODY = 2_000_000
+log = logging.getLogger("tomato.gateway")
 
 
 def no_key() -> ApiError:
@@ -47,13 +50,11 @@ def parse(raw: bytes) -> dict:
     if len(raw) > MAX_BODY:
         raise bad("The request body is larger than 2 MB.")
     try:
-        body = json.loads(raw)
+        body = read_json(raw)
     except ValueError:
         raise bad("The request body is not valid JSON.") from None
     if not isinstance(body, dict):
         raise bad("The request body must be a JSON object.")
-    if b"\\u" in raw:
-        body = scrub(body)
     msgs = body.setdefault("messages", [] if body.get("prompt_ref") else None)
     if not isinstance(msgs, list) or (not msgs and not body.get("prompt_ref")):
         raise bad("'messages' must be a non-empty list.", "messages")
@@ -62,6 +63,9 @@ def parse(raw: bytes) -> dict:
             raise bad(f"messages[{i}] needs a valid 'role'.", f"messages[{i}].role")
         if not isinstance(m.get("content"), (str, list, type(None))):
             raise bad(f"messages[{i}].content must be text.", f"messages[{i}].content")
+        for part in m["content"] if isinstance(m.get("content"), list) else ():
+            if not isinstance(part, dict) or not isinstance(part.get("text", ""), str) or (part.get("type") == "text" and "text" not in part):
+                raise bad(f"messages[{i}].content has a part that is not valid.", f"messages[{i}].content")
         if m.get("content") is None and not m.get("tool_calls"):
             raise bad(f"messages[{i}] has no content.", f"messages[{i}].content")
         if not isinstance(m.get("tool_calls") or [], list):
@@ -102,7 +106,7 @@ async def chat(req: Request) -> Response:
         if internal:
             ctx.purpose = req.headers.get("x-tomato-purpose", "answer")
             ctx.pinned = req.headers.get("x-tomato-pin") == "1"
-            ctx.pool = "shared"
+            ctx.pool = "evals" if ctx.purpose in ("eval", "shadow") else "shared"
         return await handle(ctx, body)
     except ApiError as e:
         if ctx:
@@ -110,6 +114,12 @@ async def chat(req: Request) -> Response:
         return render(e, ctx.headers() if ctx else None)
     except REDIS_DOWN:
         return render(REDIS_ERROR)
+    except Exception as e:                    # a bug of ours. The log gets the place, never the text, which may be personal
+        at = traceback.extract_tb(e.__traceback__)[-1]
+        log.error("%s at %s:%s, trace %s", type(e).__name__, at.filename, at.lineno, ctx.trace_id if ctx else "-")
+        if ctx:
+            trace.emit(ctx, 500, "internal_error")
+        return render(internal_error(), ctx.headers() if ctx else None)
 
 
 async def handle(ctx: Ctx, body: dict) -> Response:

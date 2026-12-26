@@ -1,5 +1,5 @@
 -- Circuit breaker for one provider. All decisions happen here, so two gateway processes always agree.
--- KEYS[1] = brk:<scope>:<provider>   ARGV: op (allow | force | ok | fail), now (seconds)
+-- KEYS[1] = brk:<scope>:<provider>   ARGV: op (allow | force | ok | fail | free), now (seconds)
 local WINDOW, BUCKET, MIN_FAILS, RATE = 30, 5, 5, 0.5
 local FIRST_WAIT, MAX_WAIT, LEASE, PROBES = 15, 120, 45, 2
 local k, op, now = KEYS[1], ARGV[1], tonumber(ARGV[2])
@@ -16,6 +16,11 @@ if op == 'allow' or op == 'force' then
   if lease > now then return {'no', state} end                 -- someone else is already testing it
   set('state', 'half_open', 'lease', now + LEASE, 'good', good, 'wait', wait, 'opened', opened)
   return {'probe', 'half_open'}
+end
+
+if op == 'free' then
+  if state == 'half_open' then set('lease', 0) end
+  return {'', state}
 end
 
 if state == 'half_open' then

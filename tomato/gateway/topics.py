@@ -50,6 +50,8 @@ async def check(ctx: Ctx) -> None:
     if verdict is None:
         d = await ask_json(ctx, "topic", SYSTEM.format(topics=json.dumps(topics, ensure_ascii=False)), text, 8)
         found = d.get("topic") if d and "topic" in d else False
+        if isinstance(found, str) and found.strip().lower() in ("", "none", "null"):
+            found = None
         verdict = "" if found is None else (_named(found, topics) if isinstance(found, str) else None)
         if verdict is None:
             raise ApiError(503, "policy_check_unavailable", "This team blocks some topics, and the check for them could not run. "

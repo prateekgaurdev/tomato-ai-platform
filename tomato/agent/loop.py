@@ -5,6 +5,7 @@ reply against the ledger. The agent has one gateway key and knows nothing about 
 """
 import datetime as dt
 import json
+import logging
 import re
 import time
 from collections.abc import AsyncIterator
@@ -16,6 +17,7 @@ from ..common.redis import client
 from ..gateway.redact import RedactionState, redact_text
 from . import ledger, reply_check, tools
 
+log = logging.getLogger("tomato.agent")
 MAX_STEPS, HISTORY = 6, 40
 SYSTEM = """You are Tomato's refund assistant, talking with {name}. Be warm, brief and clear.
 
@@ -95,7 +97,11 @@ async def _finish_tools(c: ledger.Customer, history: list[dict]) -> AsyncIterato
         if call["id"] in done:
             continue
         fn = call["function"]
-        result = await tools.run(c, fn["name"], fn["arguments"])
+        try:
+            result = await tools.run(c, fn["name"], fn["arguments"])
+        except Exception as e:                         # one bad call must not stop this chat for ever: tell the model instead
+            log.warning("tool %s failed: %s", fn["name"], type(e).__name__)
+            result = {"error": "failed", "message": "That did not work. Check the order ID and the item numbers with get_order."}
         msg = {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, ensure_ascii=False)}
         await ledger.save_step(c.session_id, "tool", msg, name=fn["name"])
         history.append(msg)

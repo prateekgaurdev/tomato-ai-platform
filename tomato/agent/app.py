@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from ..common import errors
 from ..common.errors import ApiError
 from ..common.redis import client
+from ..common.text import read_json
 from ..control.ratelimit import per_ip
 from . import ledger
 from .loop import run_turn
@@ -70,7 +71,7 @@ async def session(session_id: str):
 async def chat(request: Request):
     """One customer message. With "stream": true, each step is sent as it happens."""
     try:
-        body = await request.json()
+        body = read_json(await request.body())
         text, kill = body["message"], body.get("chaos_after_refund")
     except (ValueError, KeyError, TypeError, AttributeError):
         raise ApiError(400, "invalid_request", "Send {\"session_id\", \"message\"}.") from None

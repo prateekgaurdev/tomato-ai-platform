@@ -73,14 +73,14 @@ async def refund_failover(http, body) -> Events:
 
 
 async def budget_race(http, body) -> Events:
-    m = await catalog.model("mock-fast")
+    m = await catalog.model("mock-slow")                    # 2 s per answer, so all 30 calls really overlap
     one = cost_micro(m.in_milli, m.out_milli, 130, 1024)
     key, team = await _team(budget_micro=one * 10, cache_enabled=False, allow_mock=True)
     yield {"type": "note", "text": f"New team with ₹{rupees(one * 10):.3f}: enough to hold ten calls at once"}
     got: asyncio.Queue = asyncio.Queue()
 
     async def call(i: int) -> None:
-        r = await _ask(http, key, f"call {i}", model="mock-fast", max_tokens=1024)
+        r = await _ask(http, key, f"call {i}", model=m.name, max_tokens=1024)
         await got.put({"type": "call", "n": i, "status": r.status_code, "trace_id": r.headers.get("x-tomato-trace-id")})
     tasks = [asyncio.create_task(call(i)) for i in range(30)]
     codes, ids = [], []

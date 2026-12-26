@@ -12,7 +12,7 @@ One OpenAI-compatible gateway for every team at Tomato, a made-up food delivery 
 | Dashboard | @@LIVE_URL@@/admin, role **Judge**, password `@@JUDGE_PASSWORD@@` |
 | How it works | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
-The judge login can see everything and can create three teams of its own to change. It cannot change shared teams, so nothing you do can break the demo for the next person.
+The judge login can see everything and can create three teams of its own to change. It cannot change shared teams. The daily provider calls are shared out too, so the demo pages keep working after someone else's load test.
 
 ## Call it
 
@@ -89,7 +89,7 @@ docker run -d --name tomato-test-redis -p 127.0.0.1:56379:6379 redis:8-alpine
 uv sync && bash scripts/test.sh
 ```
 
-**MCP:** add `@@LIVE_URL@@/mcp` as a Streamable HTTP server with the header `Authorization: Bearer <MCP_TOKEN>`. The token is in `.env`. Without a client, the Ask page in the dashboard uses the same five tools.
+**MCP:** add `@@LIVE_URL@@/mcp` as a Streamable HTTP server with the header `Authorization: Bearer <token>`. The Ask page in the dashboard shows a ready configuration with the token, for any login. Without a client, ask your question on that page: it uses the same five tools.
 
 ## Known limits
 

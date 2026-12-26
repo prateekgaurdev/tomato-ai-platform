@@ -3,11 +3,12 @@ import pathlib
 
 import redis.asyncio as aioredis
 from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import OutOfMemoryError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from . import settings
 
-REDIS_DOWN = (RedisConnectionError, RedisTimeoutError, OSError)
+REDIS_DOWN = (RedisConnectionError, RedisTimeoutError, OutOfMemoryError, OSError)
 LUA = pathlib.Path(__file__).resolve().parents[1] / "gateway" / "lua"
 _client: aioredis.Redis | None = None
 _scripts: dict[str, object] = {}

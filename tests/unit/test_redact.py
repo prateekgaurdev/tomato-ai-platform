@@ -54,3 +54,35 @@ def test_time_grows_with_the_text_and_not_with_its_square():
     out = redact_text("call 9812345670 or a@b.com. " * 30_000, st)
     assert st.counts == {"PHONE": 30_000, "EMAIL": 30_000} and out.startswith("call [PHONE_1] or [EMAIL_1].")
     assert time.perf_counter() - t < 5
+
+
+def test_no_part_of_a_message_can_carry_personal_data_past_us():
+    raw = '{"9812345673": {"ok": 1}, "asha@example.com": 2}'
+    tool = {"type": "function", "function": {"name": "find", "description": "d", "parameters": {"type": "object", "properties": {
+        "name": {"type": "string", "description": "like 9812345674"}, "type": {"enum": ["9812345675"]}}}}}
+    body, _ = redact_body({"messages": [
+        {"role": "user", "content": "x", "phone": "9812345676", "reasoning_content": "9812345677"},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "note": "9812345678", "function": {
+            "name": "find", "arguments": raw, "extra": "9812345679"}}]},
+        {"role": "tool", "tool_call_id": "c1", "content": raw}], "tools": [tool], "metadata": {"name": "9812345680"}})
+    out = json.dumps(body)
+    assert "98123456" not in out and "asha@example.com" not in out
+    assert body["tools"][0]["function"]["name"] == "find" and body["messages"][1]["tool_calls"][0]["id"] == "c1"
+    assert body["messages"][2]["tool_call_id"] == "c1"
+
+
+def test_the_signature_on_a_gemini_tool_call_survives():
+    call = {"id": "c1", "type": "function", "function": {"name": "f", "arguments": "{}"}, "extra_content": {"google": {"thought_signature": "Abc9812345670=="}}}
+    body, _ = redact_body({"messages": [{"role": "assistant", "content": None, "tool_calls": [call, {**call, "extra_content": None}]}]})
+    assert body["messages"][0]["tool_calls"][0] == call and "extra_content" not in body["messages"][0]["tool_calls"][1]
+
+
+@pytest.mark.parametrize("s", ["98765\u201143210", "98765\u201343210", "98765\u221243210", "98765,43210", "00919876543210", "0091 98765 43210"])
+def test_more_ways_to_write_a_phone_number(s):
+    st = RedactionState()
+    assert redact_text(f"call {s} now", st) == "call [PHONE_1] now"
+
+
+@pytest.mark.parametrize("s", ["total 65,000 and 72,000", "12345,67890", "\u20b998,76,543", "ids 61234,56789,12345"])
+def test_ordinary_numbers_with_commas_are_left_alone(s):
+    assert redact_text(s, RedactionState()) == s

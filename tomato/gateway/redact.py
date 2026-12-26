@@ -11,9 +11,11 @@ from functools import lru_cache
 
 from ..common.errors import ApiError
 from .numberwords import fold, spoken_runs
+from .providers.base import MESSAGE_FIELDS
 
 SEP = r"[\s.\-()/_]{0,3}"
-PHONE = re.compile(rf"(?<!\d)(?<!\d\.)(?:\(?\+?{SEP}91{SEP}|0{SEP})?[6-9](?:{SEP}\d){{9}}(?!\d)")
+PHONE = re.compile(rf"(?<!\d)(?<!\d\.)(?:(?:\(?\+?|00){SEP}91{SEP}|0{SEP})?[6-9](?:{SEP}\d){{9}}(?!\d)")
+PHONE_COMMA = re.compile(r"(?<![\d,])[6-9]\d{4},\d{5}(?!,?\d)")          # only as 5 and 5: other commas belong to amounts
 CARD = re.compile(r"(?<!\d)[2-6](?:[ -]?\d){12,18}(?!\d)")
 AADHAAR = re.compile(r"(?<!\d)(?<!\d{4}[\s-])(?:\d{4}[\s-]\d{4}[\s-]\d{4}|[2-9]\d{11})(?![\s-]?\d)")
 PAN = re.compile(r"(?<![A-Za-z0-9])(?:[A-Za-z]{5}\d{4}[A-Za-z]|[A-Z]{3}[ABCFGHJKLPT][A-Z][\s-]\d{4}[\s-][A-Z])(?![A-Za-z0-9])")
@@ -44,6 +46,8 @@ class RedactionState:
 def _norm(ch: str) -> str:
     if unicodedata.category(ch) == "Cf" or ch == "\u034f":          # zero-width and other invisible characters
         return ""
+    if unicodedata.category(ch) == "Pd" or ch == "\u2212":           # every kind of dash
+        return "-"
     digit = unicodedata.digit(ch, None)
     if digit is not None:
         return str(digit)
@@ -95,6 +99,8 @@ def _find(t: str) -> list[tuple[int, int, str, str]]:
         for m in PHONE.finditer(t):
             if not DATE.search(t, max(0, m.start() - 5), m.end()):
                 add(m.start(), m.end(), "PHONE", _digits(m.group())[-10:])
+        for m in PHONE_COMMA.finditer(t):
+            add(m.start(), m.end(), "PHONE", _digits(m.group()))
         for m in AADHAAR.finditer(t):
             add(m.start(), m.end(), "AADHAAR", _digits(m.group()))
         for m in PAN.finditer(t):
@@ -121,11 +127,11 @@ def redact_text(s: str, state: RedactionState) -> str:
 
 
 def _walk(v, state: RedactionState, skip: frozenset = frozenset()):
-    """Redact every string and number inside a JSON value."""
+    """Redact every string, number and key inside a JSON value. `skip` names plain text that must stay, like a tool's name."""
     if isinstance(v, str):
         return redact_text(v, state)
     if isinstance(v, dict):
-        return {k: x if k in skip else _walk(x, state, skip) for k, x in v.items()}
+        return {redact_text(str(k), state): x if k in skip and isinstance(x, str) else _walk(x, state, skip) for k, x in v.items()}
     if isinstance(v, list):
         return [_walk(x, state, skip) for x in v]
     if isinstance(v, int) and not isinstance(v, bool) and abs(v) >= 10**9:
@@ -146,11 +152,19 @@ def _json_or_text(s: str, state: RedactionState) -> str:
     return redact_text(s, state)
 
 
+def _signature(extra) -> str | None:
+    """Gemini's own mark on a tool call. It must go back unchanged."""
+    google = extra.get("google") if isinstance(extra, dict) else None
+    s = google.get("thought_signature") if isinstance(google, dict) else None
+    return s if isinstance(s, str) else None
+
+
 def redact_body(body: dict) -> tuple[dict, RedactionState]:
-    """A copy of the request with every text field redacted. IDs that link tool calls are left alone."""
+    """A copy of the request with every text field redacted. IDs that link tool calls are left alone.
+    Fields we do not know are dropped, so nothing can travel in them."""
     st, msgs = RedactionState(), []
     for i, m in enumerate(body.get("messages") or []):
-        m = dict(m)
+        m = {k: m[k] for k in MESSAGE_FIELDS if k in m}
         c = m.get("content")
         if isinstance(c, str):
             m["content"] = _json_or_text(c, st) if m["role"] == "tool" else redact_text(c, st)
@@ -172,12 +186,15 @@ def redact_body(body: dict) -> tuple[dict, RedactionState]:
                     raise ApiError(400, "invalid_request", f"messages[{i}].tool_calls has a wrong shape.", param=f"messages[{i}].tool_calls")
                 args = fn.get("arguments")
                 args = args if isinstance(args, str) else json.dumps(args or {})
-                calls.append({**tc, "function": {**fn, "arguments": _json_or_text(args, st)}})
+                call = {k: tc[k] for k in ("id", "type", "index") if k in tc} | {"function": {"name": fn.get("name"), "arguments": _json_or_text(args, st)}}
+                if signature := _signature(tc.get("extra_content")):
+                    call["extra_content"] = {"google": {"thought_signature": signature}}
+                calls.append(call)
             m["tool_calls"] = calls
         msgs.append(m)
     out = {**body, "messages": msgs}
-    keep = frozenset({"name", "pattern", "type"})
+    names = frozenset({"name", "pattern", "type"})
     for k in ("tools", "response_format", "metadata", "user", "prompt_ref", "stop"):
         if body.get(k) is not None:
-            out[k] = _walk(body[k], st, keep if k != "user" else frozenset())
+            out[k] = _walk(body[k], st, names if k in ("tools", "response_format") else frozenset())
     return out, st
