@@ -1,5 +1,6 @@
 """The gateway service: the data plane every team calls."""
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -7,16 +8,19 @@ from fastapi import FastAPI, Request
 from ..common import db, errors
 from ..common.errors import ApiError
 from ..common.redis import client
-from . import catalog, pipeline, sse, trace
+from . import catalog, embed, pipeline, sse, trace
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    shipper = asyncio.create_task(trace.ship_forever())
+    background = [asyncio.create_task(trace.ship_forever())]
+    if os.environ.get("EMBED_WARM") != "off":
+        background.append(asyncio.create_task(embed.warm()))
     yield
     await sse.wait_for_running()               # let open streams finish and be charged before we stop
     await trace.drain()
-    shipper.cancel()
+    for t in background:
+        t.cancel()
 
 
 app = FastAPI(title="Tomato gateway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -53,6 +57,17 @@ async def feedback(request: Request):
     if not row:
         raise ApiError(404, "not_found", "No trace with this ID for your team yet.", param="trace_id")
     return {"ok": True}
+
+
+@app.get("/v1/traces/{trace_id}")
+async def get_trace(trace_id: str, request: Request):
+    """A team can read its own trace with its own key. Traces arrive about a second after the answer."""
+    team, _ = await pipeline.authenticate(request)
+    row = await (await db.pool()).fetchrow("select * from traces where trace_id=$1 and team_id=$2::uuid", trace_id, team.team_id)
+    if row is None:
+        raise ApiError(404, "not_found", "No trace with this ID for your team yet.", param="trace_id")
+    hidden = {"key_id", "team_id", "experiment_id"}
+    return {k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in dict(row).items() if k not in hidden}
 
 
 @app.get("/v1/models")

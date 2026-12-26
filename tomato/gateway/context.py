@@ -58,6 +58,8 @@ class Ctx:
              "X-Tomato-Attempts": str(len(self.attempts))}
         if self.model:
             h |= {"X-Tomato-Provider": self.model.provider, "X-Tomato-Model": self.model.name}
+        if self.cost_micro or self.cache_status == "hit":
+            h["X-Tomato-Cost-Inr"] = f"{self.cost_micro / 1_000_000:.6f}"
         if self.overhead_ms is not None:
             h["X-Tomato-Overhead-Ms"] = f"{self.overhead_ms:.1f}"
         return h
