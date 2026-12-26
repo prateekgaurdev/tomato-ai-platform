@@ -1,5 +1,6 @@
 """Try models in order until one answers. Budget, breaker, retries and chaos all meet here."""
 import asyncio
+import math
 import random
 import time
 from collections.abc import AsyncIterator
@@ -11,6 +12,7 @@ from . import breaker, budget, providers, router
 from .context import Ctx
 
 MAX_ATTEMPTS, DEADLINE_S = 4, 60
+WAIT_ROUNDS, TRIES_AFTER_WAIT = 4, 2      # so one request never makes more than 12 calls
 WAIT_FOR_QUOTA_S = 25          # "try again in 6 seconds" is worth waiting for; "in 10 minutes" is not
 REASONING_ROOM = 400           # hidden thinking tokens, so max_tokens=10 still returns visible text
 
@@ -64,6 +66,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
     first_400: ProviderError | None = None
     no_money: ApiError | None = None
     refused_by: set[str] = set()
+    failing: set[str] = set()                                      # providers that broke during this request
     ready_at: dict[str, float] = {}                                # model -> when its provider will take calls again
 
     async def attempt(m: ModelRow, gate: str) -> Opened | None:
@@ -93,6 +96,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
                 ctx.attempts.append({"provider": m.provider, "model": m.name, "ok": False, "status": e.status, "kind": e.kind,
                                      "error": e.message[:200], "ms": round(ms), "chaos": fake, "gate": gate})
                 if e.kind in ("timeout", "connect", "server", "auth"):
+                    failing.add(m.provider)
                     await breaker.record(scope, m.provider, False)
                 if e.kind == "rate_limit":
                     await router.cool_down(m, e.retry_after)
@@ -128,7 +132,10 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
         ctx.attempts.append({"provider": m.provider, "model": m.name, "ok": False, "status": 0, "kind": why, "ms": round(ms), "skipped": True})
 
     async def try_each(models: list[ModelRow]) -> Opened | None:
-        for m in models:
+        left = list(models)
+        while left:
+            m = next((x for x in left if x.provider not in failing), left[0])      # a provider that just broke goes last
+            left.remove(m)
             if tried >= MAX_ATTEMPTS or len(refused_by) >= 2 or m.provider in refused_by:
                 continue
             gate = "yes" if m.provider in ctx.chaos else await breaker.allow(_scope(ctx, m.provider), m.provider)
@@ -145,9 +152,9 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
         return opened
 
     # Nobody answered, but some only said "too many requests, come back in a few seconds". Wait and ask again.
-    while ready_at and ctx.patient:
+    for n in range(WAIT_ROUNDS if ctx.patient else 0):
         now = time.perf_counter()
-        pause = max(0.0, min(ready_at.values()) - now) + random.random() * 0.5
+        pause = max(2.0 ** n - 1, min(ready_at.values(), default=math.inf) - now) + random.random() * 0.5      # each round waits longer
         if now - started + pause > WAIT_FOR_QUOTA_S:
             break
         skip(next(m for m in order if m.name == min(ready_at, key=ready_at.get)), "waiting_for_quota", pause * 1000)
@@ -156,7 +163,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
         ready = [m for m in order if ready_at.get(m.name, float("inf")) <= time.perf_counter()]
         for m in ready:
             del ready_at[m.name]
-        tried = 0
+        tried = MAX_ATTEMPTS - TRIES_AFTER_WAIT
         if opened := await try_each(ready):
             return opened
 

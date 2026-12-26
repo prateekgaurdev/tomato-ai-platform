@@ -1,6 +1,7 @@
 import pytest
 
 from tests.conftest import CTL, GW, ask, bearer
+from tomato.common.errors import ApiError
 
 
 async def test_eval_team_returns_only_api_key_and_it_works(http):
@@ -53,3 +54,16 @@ async def test_models_endpoint_lists_real_models(http, key):
 @pytest.mark.parametrize("path", ["/", "/lab", "/admin", "/healthz"])
 async def test_uptime_checkers_may_use_head(http, path):
     assert (await http.head(CTL + path)).status_code == 200
+
+
+async def test_each_refused_key_gets_its_own_error():
+    """Raising one shared exception again and again keeps every request's memory alive."""
+    from starlette.requests import Request
+
+    from tomato.gateway.pipeline import authenticate
+    seen = []
+    for _ in range(2):
+        with pytest.raises(ApiError) as e:
+            await authenticate(Request({"type": "http", "headers": []}))
+        seen.append(e.value)
+    assert seen[0] is not seen[1] and seen[0].status == 401

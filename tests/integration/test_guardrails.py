@@ -94,3 +94,14 @@ async def test_fenced_json_is_accepted_without_a_repair(http, key):
 async def test_an_invalid_schema_is_the_callers_mistake(http, key):
     r = await ask(http, key, response_format={"type": "json_schema", "json_schema": {"name": "x", "schema": {"type": "nonsense"}}})
     assert r.status_code == 400 and await received() == []
+
+
+async def test_prompt_variables_are_hidden_from_the_topic_check_too(http):
+    from tests.integration.test_prompts_ab import make_prompt, with_ref
+    from tomato.common.config_store import team_by_key
+    k = await new_team(blocked_topics=["politics"])
+    await make_prompt((await team_by_key(k)).team_id, "call-back", ["Call this person: {{who}}"])
+    await mock(rules=[{"match": "content policy", "reply": '{"topic": null}', "times": 9}])
+    r = await with_ref(http, k, name="call-back", variables={"who": "Asha, 9812345671"})
+    got = json.dumps([x["body"] for x in await received()])
+    assert r.status_code == 200 and "content policy" in got and "9812345671" not in got

@@ -167,3 +167,17 @@ async def test_does_not_wait_when_the_quota_is_far_away(http, key):
     await mock({"groq": "quota", "gemini": "quota"})                  # both say "try again in 10 minutes"
     r = await ask(http, key)
     assert r.status_code == 503 and r.elapsed.total_seconds() < 3 and int(r.headers["retry-after"]) >= 60
+
+
+@pytest.mark.parametrize("chaos", [False, True])
+async def test_a_failing_provider_does_not_use_up_the_tries_of_a_healthy_one(http, key, chaos):
+    """Groq is down and Gemini's cheapest model is out of quota. Gemini's other model can still answer."""
+    await mock({**({} if chaos else {"groq": "down"}), "gemini/gemini-3.1-flash-lite": "quota"})
+    r = await ask(http, key, headers={"X-Tomato-Chaos": "fail-provider=groq"} if chaos else None)
+    assert r.status_code == 200 and r.headers["x-tomato-model"] == "gemini-3.5-flash-lite"
+
+
+async def test_waiting_for_quota_never_floods_the_providers(http, key):
+    await mock({"groq": "busy", "gemini": "busy"})                    # "try again in 1 second", every time
+    r = await ask(http, key)
+    assert r.status_code == 503 and len(await received()) <= 12

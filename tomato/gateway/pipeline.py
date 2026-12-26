@@ -16,24 +16,27 @@ from ..common.text import scrub
 from ..common.types import TeamConfig, Usage
 from . import attempt, budget, cache, catalog, experiments, prompts, router, schema_repair, sse, topics, trace
 from .context import Ctx
-from .redact import redact_body
+from .redact import RedactionState, redact_body, redact_text
 
 MAX_BODY = 2_000_000
-NO_KEY = ApiError(401, "invalid_api_key", "Missing or invalid API key. Send it as 'Authorization: Bearer <key>'.")
+
+
+def no_key() -> ApiError:
+    return ApiError(401, "invalid_api_key", "Missing or invalid API key. Send it as 'Authorization: Bearer <key>'.")
 
 
 async def authenticate(req: Request) -> tuple[TeamConfig, bool]:
     scheme, _, raw = req.headers.get("authorization", "").partition(" ")
     raw = raw.strip()
     if scheme.lower() != "bearer" or not raw:
-        raise NO_KEY
+        raise no_key()
     if settings.INTERNAL_KEY and hmac.compare_digest(raw.encode(), settings.INTERNAL_KEY.encode()):
         team = await team_by_id(req.headers.get("x-tomato-on-behalf", ""))
         internal = True
     else:
         team, internal = await team_by_key(raw), False
     if team is None or (team.expires_at and team.expires_at < time.time()):
-        raise NO_KEY
+        raise no_key()
     return team, internal
 
 
@@ -124,6 +127,7 @@ async def handle(ctx: Ctx, body: dict) -> Response:
     want_usage = bool((body.get("stream_options") or {}).get("include_usage"))
     body, found = await redact(body)                                                  # 5. hide personal data
     ctx.body, ctx.redacted, ctx.redactions = body, True, found
+    ctx.prompt_values = redact_text(ctx.prompt_values, RedactionState())
     await topics.check(ctx)                                                           # 6. blocked topics
 
     ctx.cache_reason = cache.why_not(ctx) or ""                                       # 7. a safe earlier answer?

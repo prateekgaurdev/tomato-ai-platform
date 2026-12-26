@@ -98,3 +98,34 @@ async def test_a_refused_or_failed_simulated_call_is_still_marked_simulated(http
     for r in (refused, failed):
         row = await eventually(lambda r=r: p.fetchrow("select simulated from traces where trace_id=$1", r.headers["x-tomato-trace-id"]))
         assert row["simulated"]
+
+
+async def test_a_huge_request_leaves_a_small_trace(http, key):
+    r = await ask(http, key, text="start " + "word " * 300_000 + "end")
+    t = await eventually(lambda: get(r.headers["x-tomato-trace-id"]))
+    assert r.status_code == 200 and t["input"][0]["content"].startswith("start word") and len(json.dumps(t["input"])) < 70_000
+
+
+def test_trace_input_keeps_the_newest_messages_and_every_role():
+    from tomato.gateway.trace import short
+    small = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": None, "tool_calls": [{"id": "c1"}]}]
+    assert short(small) == small
+    many = [{"role": "system", "content": "s" * 50_000}, *[{"role": "user", "content": f"{i} " + "x" * 5_000} for i in range(400)]]
+    got = short(many)
+    assert len(json.dumps(got)) < 70_000 and got[-1]["content"].startswith("399 ") and got[0]["role"] == "system"
+    calls = [{"role": "assistant", "content": None, "tool_calls": [{"id": "c", "function": {"name": "f", "arguments": "y" * 900_000}}]}]
+    assert len(json.dumps(short(calls))) < 70_000
+
+
+def test_a_huge_request_is_not_copied_to_the_shadow_model():
+    from types import SimpleNamespace
+
+    from tomato.gateway import trace
+    from tomato.gateway.context import Ctx
+    for size, copies in ((100, 1), (900_000, 0)):
+        while not trace._queue.empty():
+            trace._queue.get_nowait()
+        ctx = Ctx("tr_x", SimpleNamespace(team_id="t"), {"messages": [{"role": "user", "content": "x" * size}]}, shadow={"model": "m", "pct": 100},
+                  model=SimpleNamespace(name="openai/gpt-oss-20b"))
+        trace.shadow(ctx, "ok")
+        assert trace._queue.qsize() == copies

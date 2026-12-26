@@ -30,5 +30,5 @@ form { display: grid; gap: 14px; } .fields { display: grid; grid-template-column
 .login { max-width: 440px; margin: 5vh auto; width: 100%; } .login .panel { padding: 28px; gap: 20px; } .asks { display: grid; gap: 14px; max-width: 900px; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 13px 20px 11px; border-radius: 9px; max-width: min(560px, 92vw); z-index: 5; } #toast[hidden] { display: none; } #toast.bad { background: var(--tomato-deep); }
 @media (max-width: 1020px) { .over, .pair, details.team .in { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 700px) { details.team > summary { grid-template-columns: minmax(0, 1fr) auto; } .arms { grid-template-columns: minmax(0, 1fr); } #tabs .who { margin-left: 0; } .flow li { grid-template-columns: 84px minmax(0, 1fr) 70px; } }
+@media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; } details.team > summary > .chip { justify-self: end; } details.team > summary { grid-template-columns: minmax(0, 1fr) auto; } .arms { grid-template-columns: minmax(0, 1fr); } #tabs .who { margin-left: 0; } .flow li { grid-template-columns: 84px minmax(0, 1fr) 70px; } }
 @media (max-width: 700px) { #tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #tabs > * { flex: none; } }

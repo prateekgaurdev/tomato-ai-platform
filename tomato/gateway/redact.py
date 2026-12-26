@@ -73,9 +73,11 @@ def _digits(s: str) -> str:
 def _find(t: str) -> list[tuple[int, int, str, str]]:
     """Every (start, end, kind, value) in normalised text. Earlier rules win where two overlap."""
     found: list[tuple[int, int, str, str]] = []
+    taken = bytearray(len(t))                                  # 1 where an earlier rule already matched
 
     def add(a: int, b: int, kind: str, value: str) -> None:
-        if all(b <= x or a >= y for x, y, _, _ in found):
+        if taken.find(1, a, b) < 0:
+            taken[a:b] = b"\1" * (b - a)
             found.append((a, b, kind, value))
 
     at = t.find("@")

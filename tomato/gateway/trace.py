@@ -16,6 +16,7 @@ from .redact import RedactionState, redact_text
 log = logging.getLogger("tomato.trace")
 
 STREAM, SHADOW = "traces", "shadow"
+KEEP_TEXT, KEEP_MESSAGE = 60_000, 8_000        # characters of the input that a trace keeps, in all and per message
 _queue: asyncio.Queue = asyncio.Queue(maxsize=10_000)
 _dropped = 0
 
@@ -26,6 +27,25 @@ def put(stream: str, event: dict) -> None:
         _queue.put_nowait((stream, event))
     except asyncio.QueueFull:
         _dropped += 1
+
+
+def short(messages: list[dict]) -> list[dict]:
+    """The input as a trace keeps it. A 2 MB request must not become a 2 MB row, so very long text is cut."""
+    out, left = [], KEEP_TEXT
+    first = messages[0] if messages and messages[0]["role"] in ("system", "developer") else None
+    for m in reversed(messages):                       # the newest messages explain the answer best
+        size = len(m["content"]) if isinstance(m.get("content"), str) and not m.get("tool_calls") else len(json.dumps(m, ensure_ascii=False))
+        if size > KEEP_MESSAGE:
+            text = m["content"] if isinstance(m.get("content"), str) else json.dumps(m.get("tool_calls") or m.get("content"), ensure_ascii=False)
+            m, size = {"role": m["role"], "content": f"{text[:KEEP_MESSAGE]} [{len(text) - KEEP_MESSAGE:,} more characters]"}, KEEP_MESSAGE
+        left -= size + 50
+        if left < (KEEP_MESSAGE if first is not None and m is not first else 0):
+            break
+        out.append(m)
+    if first is not None and len(out) < len(messages):
+        text = str(first.get("content") or "")
+        out.append({"role": first["role"], "content": text[:KEEP_MESSAGE]})
+    return out[::-1]
 
 
 def _simulated(ctx: Ctx) -> bool:
@@ -52,13 +72,15 @@ def emit(ctx: Ctx, status: int, error_code: str | None = None, output: str | Non
         "arm": ctx.arm, "chaos": ",".join(sorted(ctx.chaos)) or None, "schema_repaired": ctx.schema_repaired,
         "simulated": _simulated(ctx), "purpose": ctx.purpose, "parent_id": ctx.parent_id,
         # A request refused before redaction keeps no text at all.
-        "input": ctx.body.get("messages") if ctx.redacted else None, "output": (output or "")[:20_000]})
+        "input": short(ctx.body.get("messages") or []) if ctx.redacted else None, "output": (output or "")[:20_000]})
 
 
 def shadow(ctx: Ctx, output: str) -> None:
     """Queue a redacted copy for the candidate model, if this route is being shadowed."""
     s = ctx.shadow
     if not s or ctx.pinned or not ctx.model or ctx.cache_status == "hit" or random.random() * 100 >= s["pct"]:
+        return
+    if len(str(ctx.body["messages"])) > KEEP_TEXT:            # too big to copy; nobody compares models on a request this long
         return
     keep = ("tools", "response_format", "temperature", "max_tokens", "max_completion_tokens")
     put(SHADOW, {"trace_id": ctx.trace_id, "team_id": ctx.team.team_id, "route": ctx.route, "messages": ctx.body["messages"],

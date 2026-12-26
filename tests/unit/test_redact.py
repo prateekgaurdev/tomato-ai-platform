@@ -1,5 +1,6 @@
 import json
 import pathlib
+import time
 
 import pytest
 
@@ -46,3 +47,10 @@ def test_images_are_refused_because_we_cannot_redact_them():
     with pytest.raises(ApiError) as e:
         redact_body({"messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "x"}}]}]})
     assert e.value.code == "unsupported_content" and e.value.status == 400
+
+
+def test_time_grows_with_the_text_and_not_with_its_square():
+    st, t = RedactionState(), time.perf_counter()
+    out = redact_text("call 9812345670 or a@b.com. " * 30_000, st)
+    assert st.counts == {"PHONE": 30_000, "EMAIL": 30_000} and out.startswith("call [PHONE_1] or [EMAIL_1].")
+    assert time.perf_counter() - t < 5

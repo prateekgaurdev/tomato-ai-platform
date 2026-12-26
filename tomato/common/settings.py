@@ -17,7 +17,7 @@ GEMINI_BASE_URL = _env("GEMINI_BASE_URL", "https://generativelanguage.googleapis
 MOCK_BASE_URL = _env("MOCK_BASE_URL", "http://mockllm:8100/mock")
 
 EVAL_HOOKS = _env("EVAL_HOOKS", "false").lower() == "true"
-USD_INR = float(_env("USD_INR", "90"))
+USD_INR = float(_env("USD_INR", "93"))
 
 GATEWAY_URL = _env("GATEWAY_URL", "http://gateway:8000")
 AGENT_URL = _env("AGENT_URL", "http://agent:8002")
