@@ -3,7 +3,7 @@ import uuid
 
 import pytest
 
-from tests.conftest import AGENT, ENV, _uvicorn, _wait, P, eventually, mock, received
+from tests.conftest import AGENT, P, _uvicorn, _wait, eventually, mock, received
 from tomato.agent import ledger
 from tomato.common import db
 

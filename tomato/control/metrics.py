@@ -20,7 +20,7 @@ SERVED = "status not between 400 and 499"              # refusals are quick and 
 
 def window(period: str, now: dt.datetime | None = None) -> Window:
     """today and yesterday are calendar days in India."""
-    now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(IST)
+    now = (now or dt.datetime.now(dt.UTC)).astimezone(IST)
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     day = dt.timedelta(days=1)
     choices = {"1h": (now - dt.timedelta(hours=1), now), "24h": (now - day, now), "today": (midnight, midnight + day),

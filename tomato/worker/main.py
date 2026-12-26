@@ -36,7 +36,7 @@ SQL = {"traces": (_insert("traces", TRACE_COLS, "trace_id"), TRACE_COLS),
 
 def _row(event: dict, cols: list[str]) -> tuple:
     event = scrub(event)
-    event["ts"] = dt.datetime.fromtimestamp(event["ts"], dt.timezone.utc)
+    event["ts"] = dt.datetime.fromtimestamp(event["ts"], dt.UTC)
     return tuple(event.get(c) for c in cols)
 
 
@@ -73,7 +73,7 @@ async def _bury(stream: str) -> None:
     r = client()
     for p in await r.xpending_range(stream, GROUP, "-", "+", 100, idle=CLAIM_IDLE_MS):
         if p["times_delivered"] >= MAX_TRIES:
-            for eid, f in await r.xrange(stream, p["message_id"], p["message_id"]):
+            for _id, f in await r.xrange(stream, p["message_id"], p["message_id"]):
                 await r.xadd("dead", {"stream": stream, **f}, maxlen=10_000, approximate=True)
             await r.xack(stream, GROUP, p["message_id"])
             await r.xdel(stream, p["message_id"])

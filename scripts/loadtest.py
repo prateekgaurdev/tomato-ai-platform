@@ -45,8 +45,10 @@ async def run(name: str, users: int, seconds: float, cache: bool, urls: list[str
                         await r.aread()
                         continue
                     overhead.append(float(r.headers["x-tomato-overhead-ms"]))
-                    async for _ in r.aiter_lines():
-                        pass
+                    last = ""
+                    async for line in r.aiter_lines():
+                        last = line or last
+                    bad += last != "data: [DONE]"                        # a cut stream is a failure too
             except httpx.HTTPError:
                 bad += 1
             await asyncio.sleep(max(0.0, pace - (time.perf_counter() - t)))

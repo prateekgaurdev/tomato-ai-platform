@@ -33,5 +33,6 @@ jobs:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
       - run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest git /repo --no-banner --redact
+      - run: pipx run ruff check .
       - run: python scripts/make_env.py && docker compose config -q
       - run: docker build -f deploy/Dockerfile -t tomato-app .

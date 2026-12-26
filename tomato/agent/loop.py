@@ -60,7 +60,7 @@ def language(text: str) -> str:
 
 
 def _system(c: ledger.Customer, orders: list, text: str) -> dict:
-    now = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.UTC)
     lines = [f"- {o.id}, {o.restaurant}: {', '.join(i.name for i in o.items)}; delivered {int((now - o.delivered_at).total_seconds() // 3600)} hours ago"
              for o in orders]
     return {"role": "system", "content": SYSTEM.format(name=c.name, language=ANSWER_IN[language(text)], now=now.strftime("%d %b %Y %H:%M UTC"), orders="\n".join(lines))}

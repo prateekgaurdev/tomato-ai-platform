@@ -111,7 +111,7 @@ def pump(ctx: Ctx, opened: Opened, want_usage: bool, on_finish: Callable) -> Asy
                 if b and not left.is_set():
                     out.put_nowait(b)
             out.put_nowait(col.tail())
-        except (ProviderError, asyncio.TimeoutError) as e:
+        except (TimeoutError, ProviderError) as e:
             err = e if isinstance(e, ProviderError) else ProviderError("timeout", 504, "the provider went silent")
             # Some text is already with the client, so switching models now would corrupt it. Say so instead.
             out.put_nowait(event({"error": {"message": "The provider stopped before finishing. This answer is incomplete.",

@@ -1,5 +1,4 @@
 """With EVAL_HOOKS off, the test hooks must not exist and the chaos header must do nothing."""
-import httpx
 import pytest
 
 from tests.conftest import P, _uvicorn, _wait, ask, new_team

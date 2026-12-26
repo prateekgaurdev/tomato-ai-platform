@@ -121,9 +121,8 @@ async def test_expired_answers_are_not_used(http, ck):
     assert status(await ask(http, ck, REWORDED)) == "miss"
 
 
-async def test_cut_or_failed_answers_are_not_stored(http, ck):
-    for m in ("mock-cut", "mock-down"):
-        await ask(http, ck, Q, model="mock-cut", stream=True)
+async def test_cut_answers_are_not_stored(http, ck):
+    await ask(http, ck, Q, model="mock-cut", stream=True)
     r = await ask(http, ck, Q, model="mock-cut", stream=True)
     assert status(r) == "miss"
 

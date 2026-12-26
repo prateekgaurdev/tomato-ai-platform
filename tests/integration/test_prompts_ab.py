@@ -1,8 +1,6 @@
-import json
 
-import pytest
 
-from tests.conftest import GW, ask, bearer, eventually, mock, new_team, received
+from tests.conftest import GW, ask, bearer, eventually, new_team, received
 from tomato.common import db
 from tomato.common.config_store import publish_team, team_by_key
 from tomato.gateway.experiments import assign

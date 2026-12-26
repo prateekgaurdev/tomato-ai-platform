@@ -29,3 +29,10 @@ filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.uv]
 package = false
+
+[tool.ruff]
+line-length = 250
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
+ignore = ["ASYNC109", "ASYNC110", "B905"]          # our own timeouts and polling loops are deliberate

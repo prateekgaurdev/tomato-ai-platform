@@ -4,7 +4,7 @@ import pytest
 
 from tomato.agent.policy import Item, Order, quote
 
-NOW = dt.datetime(2026, 12, 26, 20, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 12, 26, 20, 0, tzinfo=dt.UTC)
 H = dt.timedelta(hours=1)
 
 

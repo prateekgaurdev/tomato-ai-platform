@@ -1,5 +1,4 @@
 import asyncpg
-import httpx
 import httpx2
 import pytest
 from mcp import Client
@@ -7,7 +6,6 @@ from mcp.client.streamable_http import streamable_http_client
 
 from tests.conftest import CTL, ENV, ask, eventually, mock, new_team, received
 from tests.integration.test_control import API, login
-from tomato.common import db
 from tomato.control import metrics
 
 

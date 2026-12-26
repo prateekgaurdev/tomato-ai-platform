@@ -64,7 +64,7 @@ async def test_metrics_match_numbers_worked_out_by_hand(stack):
 
 
 def test_yesterday_is_a_calendar_day_in_india():
-    now = dt.datetime(2026, 12, 26, 19, 0, tzinfo=dt.timezone.utc)                       # already 27 December in IST
+    now = dt.datetime(2026, 12, 26, 19, 0, tzinfo=dt.UTC)                       # already 27 December in IST
     a, b = metrics.window("yesterday", now)
     assert (a.isoformat(), b.isoformat()) == ("2026-12-26T00:00:00+05:30", "2026-12-27T00:00:00+05:30")
     with pytest.raises(ValueError):

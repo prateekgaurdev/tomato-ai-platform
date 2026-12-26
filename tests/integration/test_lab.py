@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from tests.conftest import CTL, eventually, mock
+from tests.conftest import CTL, mock
 from tomato.common import db
 
 

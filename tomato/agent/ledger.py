@@ -39,7 +39,7 @@ class Refund:
 
 async def new_customer(session_id: str) -> Customer:
     """A private customer with fresh orders, so one visitor cannot use up another's demo."""
-    now = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.UTC)
     name = NAMES[sum(session_id.encode()) % len(NAMES)]
     p = await db.pool()
     async with p.acquire() as c, c.transaction():
@@ -89,7 +89,7 @@ async def _claims(conn, c: Customer) -> int:
 
 async def check(c: Customer, order_id: str, item_ids: list[int], reason: str) -> Quote | None:
     o = await get_order(c, order_id)
-    return quote(o, item_ids, reason, await _claims(await db.pool(), c), dt.datetime.now(dt.timezone.utc)) if o else None
+    return quote(o, item_ids, reason, await _claims(await db.pool(), c), dt.datetime.now(dt.UTC)) if o else None
 
 
 async def issue(c: Customer, order_id: str, item_ids: list[int], reason: str) -> Refund:
@@ -102,7 +102,7 @@ async def issue(c: Customer, order_id: str, item_ids: list[int], reason: str) ->
         if row is None:
             return Refund("refused", why="No such order for this customer.")
         o = _order(row)
-        q = quote(o, item_ids, reason, await _claims(conn, c), dt.datetime.now(dt.timezone.utc))
+        q = quote(o, item_ids, reason, await _claims(conn, c), dt.datetime.now(dt.UTC))
         if not q.eligible:
             old = await _existing(conn, o, item_ids, reason)
             return old or Refund("refused", why=q.why)

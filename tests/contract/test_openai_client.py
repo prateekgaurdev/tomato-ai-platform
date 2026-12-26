@@ -1,5 +1,4 @@
 """The official OpenAI Python client must work against us unchanged."""
-import asyncio
 import json
 
 import httpx

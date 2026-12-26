@@ -1,10 +1,9 @@
 import asyncio
 import time
-import uuid
 
 import pytest
 
-from tests.conftest import ENV, P, GW, ask, eventually, mock, new_team, received
+from tests.conftest import ENV, P, ask, eventually, mock, new_team, received
 from tomato.common import db
 from tomato.common.config_store import team_by_key
 from tomato.common.errors import ApiError
@@ -134,9 +133,13 @@ async def test_ledger_equals_counter_and_counter_survives_a_redis_wipe(http, key
 
 async def test_redis_down_gives_503_not_unlimited_spending(stack):
     """A gateway pointed at a dead Redis must refuse, in the normal error format."""
-    import subprocess, sys, httpx, os
+    import os
+    import subprocess
+    import sys
+
+    import httpx
     env = {**os.environ, **ENV, "REDIS_URL": "redis://127.0.0.1:1/0"}
-    pr = subprocess.Popen([sys.executable, "-m", "uvicorn", "tomato.gateway.app:app", "--port", str(P["spare"])], env=env,
+    pr = subprocess.Popen([sys.executable, "-m", "uvicorn", "tomato.gateway.app:app", "--port", str(P["spare"])], env=env,  # noqa: ASYNC220
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         async with httpx.AsyncClient(timeout=20) as c:

@@ -85,7 +85,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
                     raise ProviderError("server", 503, "forced failure from the X-Tomato-Chaos header")
                 await budget.count_call(m.provider, ctx.pool)
                 opened = await _call(m, {**body, "max_completion_tokens": res.max_output}, stream)
-            except (ProviderError, asyncio.TimeoutError, StopAsyncIteration) as e:
+            except (TimeoutError, ProviderError, StopAsyncIteration) as e:
                 if not isinstance(e, ProviderError):
                     e = ProviderError("timeout", 504, f"{m.provider} did not send a first token in time")
                 ms = (time.perf_counter() - t) * 1000
