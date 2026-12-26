@@ -4,7 +4,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
-from ..common import errors
+from ..common import db, errors
+from ..common.errors import ApiError
 from ..common.redis import client
 from . import catalog, pipeline, sse, trace
 
@@ -31,6 +32,26 @@ async def livez():
 @app.get("/healthz")
 async def healthz():
     await client().ping()
+    return {"ok": True}
+
+
+@app.post("/v1/feedback")
+async def feedback(request: Request):
+    """Thumbs up (1) or down (-1) for one answer. Feeds the A/B comparison."""
+    team, _ = await pipeline.authenticate(request)
+    try:
+        body = await request.json()
+        trace_id, score = str(body["trace_id"]), body["score"]
+    except (ValueError, KeyError, TypeError):
+        raise ApiError(400, "invalid_request", "Send {\"trace_id\": \"tr_...\", \"score\": 1 or -1}.") from None
+    if score not in (1, -1) or isinstance(score, bool):
+        raise ApiError(400, "invalid_request", "'score' must be 1 or -1.", param="score")
+    row = await (await db.pool()).fetchval(
+        """insert into feedback (trace_id, team_id, score)
+           select trace_id, team_id, $3 from traces where trace_id = $1 and team_id = $2::uuid
+           on conflict (trace_id) do update set score = $3 returning 1""", trace_id, team.team_id, score)
+    if not row:
+        raise ApiError(404, "not_found", "No trace with this ID for your team yet.", param="trace_id")
     return {"ok": True}
 
 

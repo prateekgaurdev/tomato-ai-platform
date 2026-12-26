@@ -19,6 +19,7 @@ class Ctx:
     chaos: set[str] = field(default_factory=set)
     # routing
     requested_model: str = ""
+    first_choice: str = ""                     # model to try first: the caller's, or the experiment arm's
     route: str = "default"
     policy: str = "cheapest"
     route_models: list[str] | None = None
@@ -27,11 +28,13 @@ class Ctx:
     attempts: list[dict] = field(default_factory=list)
     provider_ms: float = 0.0                   # time spent waiting for providers before the first byte
     # guardrails, cache, prompts, experiments
+    redacted: bool = False                     # True once ctx.body holds only redacted text
     redactions: dict = field(default_factory=dict)
     cache_status: str = "bypass"
     cache_reason: str = ""
     prompt_name: str | None = None
     prompt_version: int | None = None
+    prompt_values: str = ""
     experiment_id: str | None = None
     arm: str | None = None
     schema_repaired: bool = False

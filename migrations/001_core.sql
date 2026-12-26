@@ -10,7 +10,7 @@ create table teams (
   budget_tokens   bigint,                            -- tokens per period, null = no limit
   period          text not null default 'month' check (period in ('month','day')),
   cache_enabled   boolean not null default true,
-  cache_threshold real not null default 0.85,
+  cache_threshold real not null default 0.78,
   cache_ttl_s     int  not null default 3600,
   blocked_topics  text[] not null default '{}',
   default_route   text not null default 'default',

@@ -1,0 +1,50 @@
+{"s":"call 9876543210","t":["PHONE"]}
+{"s":"+91 98765-43210 is my number","t":["PHONE"]}
+{"s":"+919876543210","t":["PHONE"]}
+{"s":"0 98765 43210","t":["PHONE"]}
+{"s":"(+91) 98765.43210","t":["PHONE"]}
+{"s":"whatsapp:9 8 7 6 5 4 3 2 1 0","t":["PHONE"]}
+{"s":"मेरा नंबर ९८७६५४३२१० है","t":["PHONE"]}
+{"s":"मेरा नंबर ९८७६५ ४३२१० है","t":["PHONE"]}
+{"s":"फोन: +९१ ९८७६५४३२१०","t":["PHONE"]}
+{"s":"number 98७६५43२१0 hai","t":["PHONE"]}
+{"s":"nau aath saat chhe paanch char teen do ek zero","t":["PHONE"]}
+{"s":"mera number nau aath saat chhe paanch chaar teen do ek shunya hai","t":["PHONE"]}
+{"s":"नौ आठ सात छह पाँच चार तीन दो एक शून्य","t":["PHONE"]}
+{"s":"मेरा नंबर नौ आठ सात छः पांच चार तीन दो एक ज़ीरो है","t":["PHONE"]}
+{"s":"nine eight seven six five four three two one zero","t":["PHONE"]}
+{"s":"nine double eight seven six triple five four three","t":["PHONE"]}
+{"s":"नाइन एट सेवन सिक्स फाइव फोर थ्री टू वन जीरो पर कॉल करो","t":["PHONE"]}
+{"s":"नौ डबल आठ सात छह पांच चार तीन दो एक","t":["PHONE"]}
+{"s":"call nau 8 saat 6 paanch 4 teen 2 ek 0 abhi","t":["PHONE"]}
+{"s":"ninety eight seventy six fifty four thirty two ten","t":["PHONE"]}
+{"s":"9\u200b876\u200b543210","t":["PHONE"]}
+{"s":"９８７６５４３２１０","t":["PHONE"]}
+{"s":"mail me at a.b+c@example.co.in please","t":["EMAIL"]}
+{"s":"मेरा ईमेल ravi@gmail.com है","t":["EMAIL"]}
+{"s":"ravi at gmail dot com","t":["EMAIL"]}
+{"s":"aadhaar 1234 5678 9012","t":["AADHAAR"]}
+{"s":"आधार २३४५ ६७८९ ०१२३","t":["AADHAAR"]}
+{"s":"aadhaar 2345-6789-0123","t":["AADHAAR"]}
+{"s":"234567890123 is my aadhaar","t":["AADHAAR"]}
+{"s":"pan ABCDE1234F","t":["PAN"]}
+{"s":"pan abcde1234f","t":["PAN"]}
+{"s":"PAN: ABCDE 1234 F","t":["PAN"]}
+{"s":"card 4111 1111 1111 1111","t":["CARD"]}
+{"s":"phone 9876543210, email x@y.com, pan ABCPE1234F, aadhaar 2345 6789 0123","t":["PHONE","EMAIL","PAN","AADHAAR"]}
+{"s":"order TOM-1001 for ₹350 on 26/12/2026","t":[]}
+{"s":"ek do teen char aur paanch pizza chahiye","t":[]}
+{"s":"I ordered one burger and two cokes at 7:45","t":[]}
+{"s":"refund ₹1,250.50 for order TOM-20451","t":[]}
+{"s":"मुझे दो पिज़्ज़ा और एक कोक चाहिए","t":[]}
+{"s":"मेरा ऑर्डर ४५ मिनट लेट आया","t":[]}
+{"s":"pincode 560034, flat 1203, tower 7","t":[]}
+{"s":"the year 2026 had 365 days and 8760 hours","t":[]}
+{"s":"version 3.12.10 released 2025-04-08 at 12:30:45","t":[]}
+{"s":"order 1234 a pizza","t":[]}
+{"s":"numbers 7 8 9 10 11 12 in a list","t":[]}
+{"s":"tracking id 48213 and otp is 4821","t":[]}
+{"s":"do it at noon, no one can say no","t":[]}
+{"s":"score was 98 to 76 after 40 overs","t":[]}
+{"s":"1234567890 is not an Indian mobile number","t":[]}
+{"s":"see tomato.example/help or @tomato on x","t":[]}

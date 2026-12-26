@@ -83,7 +83,7 @@ async def create_team(name: str, *, kind: str = "team", rpm: int = 60, budget_mi
         tid = await c.fetchval(
             """insert into teams (name, kind, rpm, budget_micro, budget_tokens, period, blocked_topics, cache_enabled,
                                   cache_threshold, allow_mock, pool, owner, expires_at)
-               values ($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,0.85),$10,$11,$12, now() + make_interval(days => $13)) returning id""",
+               values ($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,0.78),$10,$11,$12, now() + make_interval(days => $13)) returning id""",
             name, kind, rpm, budget_micro, budget_tokens, period, blocked_topics or [], cache_enabled,
             cache_threshold, allow_mock, pool, owner, expires_days)
         for route, policy in DEFAULT_ROUTES:

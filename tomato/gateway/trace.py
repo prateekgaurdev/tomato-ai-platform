@@ -4,10 +4,15 @@ emit() never waits. If the queue is full the trace is dropped and counted; money
 """
 import asyncio
 import json
+import logging
 import time
 
 from ..common.redis import REDIS_DOWN, client
+from ..common.text import scrub
 from .context import Ctx
+from .redact import RedactionState, redact_text
+
+log = logging.getLogger("tomato.trace")
 
 STREAM, SHADOW = "traces", "shadow"
 _queue: asyncio.Queue = asyncio.Queue(maxsize=10_000)
@@ -38,7 +43,15 @@ def emit(ctx: Ctx, status: int, error_code: str | None = None, output: str | Non
         "prompt_name": ctx.prompt_name, "prompt_version": ctx.prompt_version, "experiment_id": ctx.experiment_id,
         "arm": ctx.arm, "chaos": ",".join(sorted(ctx.chaos)) or None, "schema_repaired": ctx.schema_repaired,
         "simulated": bool(ctx.model and ctx.model.provider == "mock"), "purpose": ctx.purpose, "parent_id": ctx.parent_id,
-        "input": ctx.body.get("messages"), "output": (output or "")[:20_000]})
+        # A request refused before redaction keeps no text at all.
+        "input": ctx.body.get("messages") if ctx.redacted else None, "output": (output or "")[:20_000]})
+
+
+def _encode(event: dict) -> str:
+    """Runs after the response has gone, so redacting the model's output costs the caller nothing."""
+    if event.get("output"):
+        event["output"] = redact_text(event["output"], RedactionState())
+    return json.dumps(scrub(event), ensure_ascii=False)
 
 
 async def ship_forever() -> None:
@@ -51,15 +64,19 @@ async def ship_forever() -> None:
                 batch.append(await _queue.get())
             while len(batch) < 200 and not _queue.empty():
                 batch.append(_queue.get_nowait())
+            ready = [(stream, _encode(e)) for stream, e in batch]
             async with client().pipeline(transaction=False) as p:
-                for stream, e in batch:
-                    p.xadd(stream, {"d": json.dumps(e, ensure_ascii=False)}, maxlen=200_000, approximate=True)
+                for stream, d in ready:
+                    p.xadd(stream, {"d": d}, maxlen=200_000, approximate=True)
                 if _dropped:
                     p.incrby("traces:dropped", _dropped)
                 await p.execute()
             batch, _dropped = [], 0
         except REDIS_DOWN:
             await asyncio.sleep(1)                     # keep the batch and try again
+        except Exception:                              # one bad event must not stop every later trace
+            log.exception("dropping %d traces", len(batch))
+            _dropped, batch = _dropped + len(batch), []
 
 
 async def drain(timeout: float = 3) -> None:

@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from tests.conftest import ENV, GW, ask, eventually, mock, new_team, received
+from tests.conftest import ENV, P, GW, ask, eventually, mock, new_team, received
 from tomato.common import db
 from tomato.common.config_store import team_by_key
 from tomato.common.errors import ApiError
@@ -127,8 +127,7 @@ async def test_ledger_equals_counter_and_counter_survives_a_redis_wipe(http, key
 
     async def ledger():
         return (await p.fetchval("select sum(cost_micro) from usage_ledger where team_id=$1", team.team_id)) == want
-    if not await eventually(ledger, 3):
-        pytest.skip("worker not built yet")
+    assert await eventually(ledger)
     await client().delete(budget.key(team))
     assert (await budget.usage(team))["spent"] == want
 
@@ -137,17 +136,17 @@ async def test_redis_down_gives_503_not_unlimited_spending(stack):
     """A gateway pointed at a dead Redis must refuse, in the normal error format."""
     import subprocess, sys, httpx, os
     env = {**os.environ, **ENV, "REDIS_URL": "redis://127.0.0.1:1/0"}
-    pr = subprocess.Popen([sys.executable, "-m", "uvicorn", "tomato.gateway.app:app", "--port", "19055"], env=env,
+    pr = subprocess.Popen([sys.executable, "-m", "uvicorn", "tomato.gateway.app:app", "--port", str(P["spare"])], env=env,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         async with httpx.AsyncClient(timeout=20) as c:
             async def up():
                 try:
-                    return (await c.get("http://127.0.0.1:19055/livez")).status_code == 200
+                    return (await c.get(f"http://127.0.0.1:{P['spare']}/livez")).status_code == 200
                 except httpx.HTTPError:
                     return False
             assert await eventually(up, 25)
-            r = await ask(c, "tmk_x", url="http://127.0.0.1:19055")
+            r = await ask(c, "tmk_x", url=f"http://127.0.0.1:{P['spare']}")
             assert r.status_code == 503 and r.json()["error"]["code"] == "platform_unavailable"
     finally:
         pr.terminate()

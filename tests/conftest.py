@@ -11,12 +11,14 @@ import time
 import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-P = {"mock": 19100, "gw": 19000, "gw2": 19001, "ctl": 19002, "agent": 19003}
+SLOT = int(os.environ.get("TEST_SLOT", "0"))          # scripts/test.sh runs several stacks side by side
+P = {n: 19000 + SLOT * 20 + i for i, n in enumerate(("gw", "gw2", "ctl", "agent", "mock", "spare"))}
+DB = f"tomato_test_{SLOT}"
 ENV = {
-    "DATABASE_URL": "postgresql://tomato:test@127.0.0.1:55432/tomato_test",
-    "DATABASE_URL_RO": "postgresql://tomato_ro:ro-test@127.0.0.1:55432/tomato_test",
+    "DATABASE_URL": f"postgresql://tomato:test@127.0.0.1:55432/{DB}",
+    "DATABASE_URL_RO": f"postgresql://tomato_ro:ro-test@127.0.0.1:55432/{DB}",
     "READONLY_DB_PASSWORD": "ro-test",
-    "REDIS_URL": "redis://127.0.0.1:56379/0",
+    "REDIS_URL": f"redis://127.0.0.1:56379/{SLOT}",
     "GROQ_API_KEY": "test-groq-secret", "GEMINI_API_KEY": "test-gemini-secret",
     "GROQ_BASE_URL": f"http://127.0.0.1:{P['mock']}/groq",
     "GEMINI_BASE_URL": f"http://127.0.0.1:{P['mock']}/gemini",
@@ -26,11 +28,12 @@ ENV = {
     "EVAL_HOOKS": "true", "USD_INR": "90", "INTERNAL_KEY": "test-internal", "AGENT_GATEWAY_KEY": "tmk_test-agent-key",
     "SESSION_SECRET": "test-session", "ADMIN_PASSWORD": "admin-pw", "JUDGE_PASSWORD": "judge-pw", "MCP_TOKEN": "mcp-test",
     "GROQ_DAILY_CALLS": "1000000", "GEMINI_DAILY_CALLS": "1000000", "PLATFORM_DAILY_CAP_INR": "100000",
-    "PUBLIC_LIMITS": "off", "CLAIM_IDLE_MS": "1500", "FAKE_EMBED": os.environ.get("FAKE_EMBED", ""),
+    "PUBLIC_LIMITS": "off", "CLAIM_IDLE_MS": "1500", "EMBED_WARM": "off",
     "PYTHONUTF8": "1", "PYTHONPATH": str(ROOT),
 }
 os.environ.update(ENV)
 
+import asyncpg  # noqa: E402
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 
@@ -38,11 +41,11 @@ from tomato.common import db  # noqa: E402
 from tomato.common.redis import client as redis_client  # noqa: E402
 
 GW, GW2, CTL, AGENT, MOCK = (f"http://127.0.0.1:{P[k]}" for k in ("gw", "gw2", "ctl", "agent", "mock"))
-LOGS = ROOT / "test-results"
+LOGS = ROOT / "test-results" / str(SLOT)
 
 
 def _spawn(args: list[str], name: str) -> subprocess.Popen:
-    LOGS.mkdir(exist_ok=True)
+    LOGS.mkdir(parents=True, exist_ok=True)
     return subprocess.Popen([sys.executable, *args], cwd=ROOT, env={**os.environ, **ENV},
                             stdout=open(LOGS / f"{name}.log", "w"), stderr=subprocess.STDOUT)
 
@@ -67,6 +70,10 @@ async def _wait(url: str, proc: subprocess.Popen, name: str) -> None:
 
 @pytest.fixture(scope="session")
 async def stack():
+    admin = await asyncpg.connect("postgresql://tomato:test@127.0.0.1:55432/tomato_test")
+    if not await admin.fetchval("select 1 from pg_database where datname=$1", DB):
+        await admin.execute(f"create database {DB}")
+    await admin.close()
     p = await db.pool()
     await p.execute("drop schema public cascade; create schema public; drop schema if exists shop cascade")
     await redis_client().flushdb()

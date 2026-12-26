@@ -54,7 +54,7 @@ def spread(ranked: list[ModelRow]) -> list[ModelRow]:
 
 async def candidates(ctx: Ctx, prompt_tokens: int) -> list[ModelRow]:
     everything = await catalog.models()
-    known = next((m for m in everything if m.name == ctx.requested_model
+    known = next((m for m in everything if m.name == (ctx.first_choice or ctx.requested_model)
                   and (m.provider != "mock" or ctx.team.allow_mock)), None)
     if ctx.pinned:
         return [known] if known else []
