@@ -11,16 +11,17 @@ create table shop.orders (
   id text primary key default 'TOM-' || nextval('shop.order_no'),
   customer_id uuid not null references shop.customers on delete cascade,
   restaurant text not null,
+  scenario text not null default '',                 -- which demo story this order is for
   placed_at timestamptz not null, promised_at timestamptz not null, delivered_at timestamptz,
   paid_paise bigint not null
 );
 create index on shop.orders (customer_id);
 create table shop.order_items (
-  id uuid primary key default gen_random_uuid(),
   order_id text not null references shop.orders on delete cascade,
-  name text not null, price_paise bigint not null
+  line int not null,                                 -- 1, 2, 3: short enough for a model to copy correctly
+  name text not null, price_paise bigint not null,
+  primary key (order_id, line)
 );
-create index on shop.order_items (order_id);
 
 create table shop.refunds (
   id uuid primary key default gen_random_uuid(),
@@ -36,9 +37,11 @@ create table shop.refunds (
 create index on shop.refunds (customer_id, created_at);
 -- The two constraints that make a double refund impossible, whatever the model or the network does.
 create table shop.refund_items (
-  order_item_id uuid primary key references shop.order_items on delete cascade,
+  order_id text not null, line int not null,
   refund_id uuid not null references shop.refunds on delete cascade,
-  amount_paise bigint not null
+  amount_paise bigint not null,
+  primary key (order_id, line),                      -- one refund per item, ever
+  foreign key (order_id, line) references shop.order_items on delete cascade
 );
 create unique index one_late_refund_per_order on shop.refunds (order_id) where reason = 'late';
 
