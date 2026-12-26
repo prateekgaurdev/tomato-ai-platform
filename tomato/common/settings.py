@@ -29,6 +29,7 @@ SESSION_SECRET = _env("SESSION_SECRET", "dev-only")
 ADMIN_PASSWORD = _env("ADMIN_PASSWORD")
 JUDGE_PASSWORD = _env("JUDGE_PASSWORD")
 MCP_TOKEN = _env("MCP_TOKEN")
+READONLY_DB_PASSWORD = _env("READONLY_DB_PASSWORD")
 
 # Daily calls we allow ourselves per provider. Below the provider's own quota on purpose.
 PROVIDER_DAILY_CALLS = {

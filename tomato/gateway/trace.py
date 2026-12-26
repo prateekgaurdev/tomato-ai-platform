@@ -5,6 +5,7 @@ emit() never waits. If the queue is full the trace is dropped and counted; money
 import asyncio
 import json
 import logging
+import random
 import time
 
 from ..common.redis import REDIS_DOWN, client
@@ -45,6 +46,17 @@ def emit(ctx: Ctx, status: int, error_code: str | None = None, output: str | Non
         "simulated": bool(ctx.model and ctx.model.provider == "mock"), "purpose": ctx.purpose, "parent_id": ctx.parent_id,
         # A request refused before redaction keeps no text at all.
         "input": ctx.body.get("messages") if ctx.redacted else None, "output": (output or "")[:20_000]})
+
+
+def shadow(ctx: Ctx, output: str) -> None:
+    """Queue a redacted copy for the candidate model, if this route is being shadowed."""
+    s = ctx.shadow
+    if not s or ctx.pinned or not ctx.model or ctx.cache_status == "hit" or random.random() * 100 >= s["pct"]:
+        return
+    keep = ("tools", "response_format", "temperature", "max_tokens", "max_completion_tokens")
+    put(SHADOW, {"trace_id": ctx.trace_id, "team_id": ctx.team.team_id, "route": ctx.route, "messages": ctx.body["messages"],
+                 "body": {k: ctx.body[k] for k in keep if ctx.body.get(k) is not None}, "output": output, "primary_model": ctx.model.name,
+                 "shadow_model": s["model"], "primary_ms": round((time.perf_counter() - ctx.t0) * 1000), "primary_cost": ctx.cost_micro})
 
 
 def _encode(event: dict) -> str:

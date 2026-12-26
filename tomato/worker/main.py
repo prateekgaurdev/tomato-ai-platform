@@ -12,6 +12,7 @@ from ..common import db
 from ..common.redis import REDIS_DOWN, client
 from ..common.text import scrub
 from ..gateway import budget
+from . import daily, shadow
 
 log = logging.getLogger("tomato.worker")
 GROUP, NAME = "writers", f"{socket.gethostname()}-{os.getpid()}"
@@ -78,7 +79,7 @@ async def _bury(stream: str) -> None:
             await r.xdel(stream, p["message_id"])
 
 
-async def consume(stream: str) -> None:
+async def consume(stream: str, handle=None, batch: int = BATCH) -> None:
     r = client()
     ready = False
     while True:
@@ -91,12 +92,12 @@ async def consume(stream: str) -> None:
                         raise
                 ready = True
             await _bury(stream)
-            claimed = (await r.xautoclaim(stream, GROUP, NAME, CLAIM_IDLE_MS, "0-0", count=BATCH))[1]
-            fresh = await r.xreadgroup(GROUP, NAME, {stream: ">"}, count=BATCH, block=None if claimed else 300)
+            claimed = (await r.xautoclaim(stream, GROUP, NAME, CLAIM_IDLE_MS, "0-0", count=batch))[1]
+            fresh = await r.xreadgroup(GROUP, NAME, {stream: ">"}, count=batch, block=None if claimed else 300)
             entries = [e for e in claimed if e[1]] + (fresh[0][1] if fresh else [])
             while entries:
                 try:
-                    done = await write(stream, entries)
+                    done = await (handle(entries) if handle else write(stream, entries))
                     break
                 except DB_DOWN:                            # Postgres is away: wait, nothing is lost or counted as a failure
                     await asyncio.sleep(2)
@@ -132,7 +133,8 @@ async def tidy() -> None:
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    await asyncio.gather(consume("traces"), consume("charges"), every(5, budget.sweep_stale), every(600, tidy))
+    await asyncio.gather(consume("traces"), consume("charges"), consume("shadow", shadow.handle, 4), every(5, budget.sweep_stale),
+                         every(600, tidy), every(1800, daily.run) if os.environ.get("DAILY_CHECK") == "on" else asyncio.sleep(0))
 
 
 if __name__ == "__main__":

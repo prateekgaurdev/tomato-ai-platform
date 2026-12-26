@@ -56,6 +56,8 @@ class Ctx:
     def headers(self) -> dict:
         h = {"X-Tomato-Trace-Id": self.trace_id, "X-Tomato-Cache": self.cache_status,
              "X-Tomato-Attempts": str(len(self.attempts))}
+        if self.cache_reason:
+            h["X-Tomato-Cache-Reason"] = self.cache_reason
         if self.model:
             h |= {"X-Tomato-Provider": self.model.provider, "X-Tomato-Model": self.model.name}
         if self.cost_micro or self.cache_status == "hit":

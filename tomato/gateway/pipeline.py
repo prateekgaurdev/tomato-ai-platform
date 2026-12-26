@@ -139,8 +139,10 @@ async def handle(ctx: Ctx, body: dict) -> Response:
             await charge(ctx, opened, usage)
             if look and err is None:
                 await look.save(clean(ctx, {"choices": [{"message": col.message(), "finish_reason": col.finish}], "usage": col.usage}))
-            trace.emit(ctx, 200 if err is None else 502, "upstream_stream_interrupted" if err else None,
-                       json.dumps(col.message(), ensure_ascii=False) if col.tools else "".join(col.text))
+            text = json.dumps(col.message(), ensure_ascii=False) if col.tools else "".join(col.text)
+            trace.emit(ctx, 200 if err is None else 502, "upstream_stream_interrupted" if err else None, text)
+            if err is None:
+                trace.shadow(ctx, text)
         ctx.first_byte()
         return StreamingResponse(sse.pump(ctx, opened, want_usage, finish), media_type="text/event-stream",
                                  headers={**ctx.headers(), "Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -157,6 +159,7 @@ def reply(ctx: Ctx, response: dict, want_usage: bool) -> Response:
     """11. Send a whole answer, as JSON or as a stream, and queue the trace."""
     ctx.first_byte()
     trace.emit(ctx, 200, output=text_of(response))
+    trace.shadow(ctx, text_of(response))
     if ctx.stream:
         return StreamingResponse(sse.replay(ctx, response, want_usage), media_type="text/event-stream",
                                  headers={**ctx.headers(), "Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
