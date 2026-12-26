@@ -52,7 +52,7 @@ $("#form").onsubmit = async ev => {
   let done = false;
   try {
     await stream("/agent/api/chat", { session_id: session, message: text, ...($("#kill").checked && { chaos_after_refund: "current" }) }, e => {
-      if (e.type === "model") line(e.ok ? `${prov(e.provider)} replied in ${ms(e.ms)}${e.attempts > 1 ? `, after ${e.attempts - 1} failed try` : ""}` : "No provider could answer", e.ok ? "" : "x");
+      if (e.type === "model") line(e.ok ? `${prov(e.provider)} replied in ${ms(e.ms)}${e.attempts > 1 ? `, after ${e.attempts - 1} failed ${e.attempts === 2 ? "try" : "tries"}` : ""}` : "No provider could answer", e.ok ? "" : "x");
       if (e.type === "tool") line(`${TOOL[e.name] || e.name}${e.name === "issue_refund" ? `: ${{ paid: `${e.result.amount} ${e.result.already_done_earlier ? "was already paid" : "paid"}`, pending_review: `${e.result.amount} waits for a person` }[e.result.status] || "not allowed"}` : ""}`);
       if (e.type === "chaos") line(`${prov(e.provider)} switched off`, "x");
       if (e.type === "reply") { done = true; $(".typing", chat)?.remove(); bubble("it", e.reply, trace(e.trace_ids.at(-1))); ledger(e.refunds); }
