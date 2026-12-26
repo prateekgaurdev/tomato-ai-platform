@@ -27,13 +27,13 @@ app = FastAPI(title="Tomato refund agent", lifespan=lifespan, docs_url=None, red
 errors.install(app)
 
 
-@app.get("/healthz")
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 async def healthz():
     await client().ping()
     return {"ok": True}
 
 
-@app.get("/agent", response_class=HTMLResponse)
+@app.api_route("/agent", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def page():
     return PAGE.read_text(encoding="utf8")
 

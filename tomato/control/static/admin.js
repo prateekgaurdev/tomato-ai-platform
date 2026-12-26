@@ -195,6 +195,7 @@ const badge = c => { const a = $(`#tabs [href="#refunds"]`); if (a) a.innerHTML 
 async function go() {
   const [name, arg] = (location.hash.slice(1) || "overview").split("/"), view = VIEWS[name] ? name : "overview", mine = ++turn;
   $$("#tabs a").forEach(a => a.toggleAttribute("aria-current", a.hash === "#" + (PARENT[view] || view)));
+  $("#tabs [aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" });
   if (view !== "teams") shownKey = null;
   try {
     const r = await VIEWS[view](arg && decodeURIComponent(arg));

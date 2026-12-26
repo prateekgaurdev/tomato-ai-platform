@@ -29,22 +29,22 @@ app.router.routes.append(mcp_server.route)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 
-@app.get("/healthz")
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 async def healthz():
     await client().ping()
     return {"ok": True}
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 async def home():
     return FileResponse(HERE / "templates" / "home.html")
 
 
-@app.get("/lab")
+@app.api_route("/lab", methods=["GET", "HEAD"])
 async def lab_page():
     return FileResponse(HERE / "templates" / "lab.html")
 
 
-@app.get("/admin")
+@app.api_route("/admin", methods=["GET", "HEAD"])
 async def admin_page():
     return FileResponse(HERE / "templates" / "admin.html")

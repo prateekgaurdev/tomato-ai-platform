@@ -36,3 +36,10 @@ def test_every_true_rewording_survives_the_fact_check():
 def test_the_fact_check_alone_rejects_at_least_half_of_the_near_misses():
     bad = [p for p in PAIRS if not p["same"]]
     assert sum(bool(conflict(facts(p["a"]), facts(p["b"]))) for p in bad) >= len(bad) // 2
+
+
+@pytest.mark.parametrize("a,b,why", [
+    ("What is 12 minus 7?", "What is 7 minus 12?", "order"), ("Is table 4-6 free?", "Is table 6-4 free?", "order"),
+    ("Two pizzas under 500", "2 pizzas under ₹500", None), ("Refund 500 on order 12", "Please refund ₹500 on order 12", None)])
+def test_the_order_of_numbers_matters(a, b, why):
+    assert conflict(facts(a), facts(b)) == why

@@ -18,8 +18,9 @@ async def ask_json(ctx: Ctx, purpose: str, system: str, user: str, timeout_s: fl
     """One JSON object from the cheapest model, or None if it is late, broken or refused."""
     body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0, "max_completion_tokens": 60, "response_format": {"type": "json_object"}}
-    child = Ctx("tr_" + uuid.uuid4().hex[:24], ctx.team, body, purpose=purpose, pool=ctx.pool, parent_id=ctx.trace_id,
-                chaos=ctx.chaos, requested_model="auto", redacted=True)
+    simulated = ctx.team.allow_mock and ctx.requested_model.startswith("mock-")       # simulated traffic never costs real calls
+    child = Ctx("tr_" + uuid.uuid4().hex[:24], ctx.team, body, purpose=purpose, pool=ctx.pool, parent_id=ctx.trace_id, patient=False,
+                chaos=ctx.chaos, requested_model=ctx.requested_model if simulated else "auto", pinned=simulated, redacted=True)
 
     async def call() -> dict | None:
         try:

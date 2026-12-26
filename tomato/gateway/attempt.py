@@ -145,7 +145,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
         return opened
 
     # Nobody answered, but some only said "too many requests, come back in a few seconds". Wait and ask again.
-    while ready_at:
+    while ready_at and ctx.patient:
         now = time.perf_counter()
         pause = max(0.0, min(ready_at.values()) - now) + random.random() * 0.5
         if now - started + pause > WAIT_FOR_QUOTA_S:

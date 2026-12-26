@@ -1,6 +1,5 @@
 """Compare the hard facts of two questions. Embeddings call "₹500" and "₹5,000" almost identical; code does not."""
 import re
-from collections import Counter
 from dataclasses import dataclass
 
 from .numberwords import WORDS
@@ -40,12 +39,13 @@ _SAME = {"max": "maximum", "min": "minimum", "vegetarian": "veg", "costliest": "
          "opens": "open", "closes": "close", "opened": "open", "closed": "close", "starts": "start", "stops": "stop"}
 _GROUP_OF = {w: i for i, g in enumerate(_GROUPS) for w in g}
 _WORD = re.compile(r"non-veg|[a-z]+|[\u0900-\u0963\u0970-\u097f]+", re.I)
+_TOKEN = re.compile(r"\d+(?:,\d{2,3})*(?:\.\d+)?|" + _WORD.pattern, re.I)
 _CODE = re.compile(r"\b[A-Z]{2,5}\b")
 
 
 @dataclass(frozen=True)
 class Facts:
-    numbers: tuple
+    numbers: tuple          # in the order they appear: "12 minus 7" is not "7 minus 12"
     negated: bool
     opposites: frozenset
     codes: tuple
@@ -53,23 +53,24 @@ class Facts:
 
 def facts(text: str) -> Facts:
     t = normalise(text)[0]
-    nums = Counter()
-    for n in re.findall(r"\d+(?:,\d{2,3})*(?:\.\d+)?", t):
-        v = n.replace(",", "")
-        nums[(v.rstrip("0").rstrip(".") if "." in v else v).lstrip("0") or "0"] += 1
-    words = [w.lower() for w in _WORD.findall(t)]
-    for w in words:
-        if w in _NUMBER_WORDS:
-            nums[_NUMBER_WORDS[w]] += 1
+    nums, words = [], []
+    for w in _TOKEN.findall(t):
+        if w[0].isdigit():
+            v = w.replace(",", "")
+            nums.append((v.rstrip("0").rstrip(".") if "." in v else v).lstrip("0") or "0")
+            continue
+        words.append(w.lower())
+        if w.lower() in _NUMBER_WORDS:
+            nums.append(_NUMBER_WORDS[w.lower()])
     words = [_SAME.get(w, w) for w in words]
-    return Facts(tuple(sorted(nums.elements())), len(_NEGATION.findall(t)) % 2 == 1,
+    return Facts(tuple(nums), len(_NEGATION.findall(t)) % 2 == 1,
                  frozenset(w for w in words if w in _GROUP_OF), tuple(_CODE.findall(t)))
 
 
 def conflict(a: Facts, b: Facts) -> str | None:
     """Why these two cannot share an answer, or None."""
     if a.numbers != b.numbers:
-        return "numbers"
+        return "order" if sorted(a.numbers) == sorted(b.numbers) else "numbers"
     if a.negated != b.negated:
         return "negation"
     for i in {_GROUP_OF[w] for w in a.opposites ^ b.opposites}:

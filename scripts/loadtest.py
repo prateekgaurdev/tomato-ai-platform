@@ -24,7 +24,7 @@ def pct(xs: list[float], q: float) -> float:
 
 async def run(name: str, users: int, seconds: float, cache: bool, urls: list[str], pace: float) -> None:
     key = await create_team("loadtest-" + uuid.uuid4().hex[:6], kind="lab", rpm=1_000_000, budget_micro=10**12, cache_enabled=cache,
-                            allow_mock=True, expires_days=1)
+                            allow_mock=True, expires_days=1)          # mock-fast only: no real provider is called
     overhead: list[float] = []
     bad = 0
     end = time.perf_counter() + seconds

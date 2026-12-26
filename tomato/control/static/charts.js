@@ -19,7 +19,7 @@ function render(el, { points, unit, title, note = "", series, max, fmt, marks, l
     ${legend ? `<div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>` : ""}
     <div class="plot">${frame(points, unit, max, fmt, marks)}<div class="tip" hidden></div></div>
     <div class="scroll" hidden><table><thead><tr><th>Time</th>${series.map(s => `<th class="r">${esc(s.name)}</th>`).join("")}</tr></thead><tbody>${points.map(p => `<tr><td>${esc(label(p.t, unit))}</td>${series.map(s => `<td class="r num">${p[s.key] == null ? "–" : esc((s.fmt || fmt)(p[s.key]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
-  if (!el.dataset.sized) { el.dataset.sized = 1; let w = el.clientWidth; new ResizeObserver(() => { if (Math.abs(el.clientWidth - w) > 20 && !$(".plot", el)?.hidden) { w = el.clientWidth; el.redraw(); } }).observe(el); }
+  if (!el.dataset.sized) { el.dataset.sized = 1; let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && el.clientWidth && Math.abs(el.clientWidth - w) > 20 && !$(".plot", el)?.hidden) { w = el.clientWidth; el.redraw(); } }).observe(el); }
   const plot = $(".plot", el), svg = $("svg", el), tip = $(".tip", el), cross = $(".cross", el), btn = $("[data-table]", el);
   svg.setAttribute("aria-label", title);
   btn.onclick = () => { const t = plot.hidden; plot.hidden = !t; $(".scroll", el).hidden = t; btn.setAttribute("aria-pressed", String(!t)); btn.textContent = t ? "Table" : "Chart"; };

@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 
@@ -6,6 +7,8 @@ from tests.conftest import GW, ask, bearer, eventually, mock, new_team, received
 from tomato.common import db
 from tomato.common.config_store import team_by_key
 from tomato.gateway import budget
+from tomato.gateway.context import Ctx
+from tomato.gateway.internal import ask_json
 
 Q, REWORDED = "What is your refund policy?", "Can you explain the refund policy?"
 YES = {"match": "single answer", "reply": '{"same": true}', "times": 99}
@@ -164,3 +167,17 @@ async def test_a_checked_rewording_is_free_the_next_time(http, ck):
     r = await ask(http, ck, REWORDED)
     assert status(r) == "hit" and r.headers["x-tomato-cache-reason"] == "exact"
     assert len(await received()) == calls and (await budget.usage(await team_by_key(ck)))["spent"] == spent
+
+
+async def test_simulated_requests_never_ask_a_real_model(http):
+    k = await new_team(cache_enabled=True, allow_mock=True)
+    for q in (Q, REWORDED):
+        assert (await ask(http, k, q, model="mock-fast")).status_code == 200
+    assert {x["provider"] for x in await received()} == {"mock"}
+
+
+async def test_the_meaning_check_does_not_wait_for_quota(ck):
+    await mock({"groq": "busy", "gemini": "busy"})
+    ctx = Ctx("tr_wait", await team_by_key(ck), {})
+    t = time.perf_counter()
+    assert await ask_json(ctx, "cache_check", "s", "u", 1.5) is None and time.perf_counter() - t < 1

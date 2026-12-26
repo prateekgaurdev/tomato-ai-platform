@@ -15,6 +15,7 @@ class Ctx:
     purpose: str = "answer"
     pool: str = "api"
     parent_id: str | None = None
+    patient: bool = True                       # wait a few seconds for provider quota; helper calls do not
     pinned: bool = False                       # evals: this exact model or an error, never a fallback
     chaos: set[str] = field(default_factory=set)
     # routing

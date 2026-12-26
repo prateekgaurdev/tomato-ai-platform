@@ -48,3 +48,8 @@ async def test_a_team_without_permission_cannot_use_the_simulated_provider(http)
 async def test_models_endpoint_lists_real_models(http, key):
     ids = [m["id"] for m in (await http.get(GW + "/v1/models", headers=bearer(key))).json()["data"]]
     assert "openai/gpt-oss-20b" in ids and "auto" in ids
+
+
+@pytest.mark.parametrize("path", ["/", "/lab", "/admin", "/healthz"])
+async def test_uptime_checkers_may_use_head(http, path):
+    assert (await http.head(CTL + path)).status_code == 200
