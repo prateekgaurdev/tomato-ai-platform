@@ -14,6 +14,7 @@ from .scoring import label_of
 
 log = logging.getLogger("tomato.evals")
 LEASE_S, PER_MODEL, MAX_TRIES = 60, 2, 8
+QUOTA_GONE_S = 90           # a provider that asks for a longer wait has no quota left today
 
 
 async def start_run(team_id: str, prompt_id, dataset_id, versions: list[int], models: list[str]):
@@ -57,7 +58,11 @@ async def _one(http: httpx.AsyncClient, run, version: int, model: str, item) -> 
         error = r.json().get("error", {}).get("message", f"HTTP {r.status_code}")
         if r.status_code != 503 and r.json().get("error", {}).get("code") != "rate_limit_exceeded":
             break                                             # a budget or request error will not fix itself
-        await asyncio.sleep(min(20, float(r.headers.get("retry-after", 5)) * (1 + n / 2)))      # busy provider: wait, do not fail the item
+        wait = float(r.headers.get("retry-after", 5))
+        if wait > QUOTA_GONE_S:
+            error = f"This model's quota is used up. The provider takes calls again in {round(wait / 60)} minutes."
+            break
+        await asyncio.sleep(min(20, wait * (1 + n / 2)))      # busy provider: wait, do not fail the item
     await (await db.pool()).execute(
         """insert into eval_results (run_id, version, model, item_id, output, correct, latency_ms, cost_micro, tokens, trace_id, error)
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict do nothing""", run["id"], version, model, item["id"], (text or "")[:2000],

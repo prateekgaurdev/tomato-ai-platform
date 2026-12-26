@@ -1,4 +1,5 @@
 import json
+import time
 import uuid
 
 import pytest
@@ -71,6 +72,17 @@ async def test_a_provider_that_is_down_is_an_error_not_a_wrong_score_from_anothe
     assert await finish(run)
     rows = {r["model"]: r for r in await (await db.pool()).fetch("select * from eval_results where run_id=$1", run)}
     assert rows[A]["error"] and not rows[A]["correct"] and rows[B]["correct"]
+
+
+async def test_a_used_up_quota_ends_the_run_at_once_and_says_why(stack):
+    """The provider says "try again in 10 minutes": waiting a few seconds, eight times, helps nobody."""
+    team, pid, did = await setup(n=3, versions=1)
+    await mock({"groq": "quota"}, rules=[{"match": "P1", "reply": "yes", "times": 9}])
+    t = time.perf_counter()
+    run = await start_run(team.team_id, pid, did, [1], [A, B])
+    assert await finish(run) and time.perf_counter() - t < 15
+    rows = await (await db.pool()).fetch("select model, error from eval_results where run_id=$1", run)
+    assert len(rows) == 6 and all(("quota" in r["error"]) if r["model"] == A else r["error"] is None for r in rows)
 
 
 async def scored(team, pid, did, right: dict):
