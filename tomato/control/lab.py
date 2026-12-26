@@ -68,7 +68,7 @@ async def refund_failover(http, body) -> Events:
     yield {"type": "done", "passed": len(rows) == 1 and rows[0]["status"] == "paid" and bool(after) and after != killed and bool(last.get("reply")),
            "order_id": order["id"], "reply": last.get("reply"), "session_id": s["session_id"], "trace_ids": last.get("trace_ids", []),
            "numbers": {"refunds": len(rows), "amount_paise": sum(r["amount_paise"] for r in rows), "killed": killed, "answered_by": after},
-           "facts": [f"{killed or 'No provider'} was switched off right after the refund", f"{after or 'Nobody'} finished the conversation",
+           "facts": [f"{(killed or 'no provider').capitalize()} was switched off right after the refund", f"{(after or 'nobody').capitalize()} finished the conversation",
                      f"The ledger has {len(rows)} refund{'s' * (len(rows) != 1)} for {order['id']}"]}
 
 

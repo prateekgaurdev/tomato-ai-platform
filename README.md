@@ -2,14 +2,14 @@
 
 One OpenAI-compatible gateway for every team at Tomato, a made-up food delivery company, with the control plane around it and a refund agent that runs through it.
 
-**Try this first:** on the [live home page](@@LIVE_URL@@), start a refund. The provider is switched off right after the refund is paid. The other provider finishes the conversation, and the ledger shows one refund.
+**Try this first:** on the [live home page](https://accio.prateekgaur.in), start a refund. The provider is switched off right after the refund is paid. The other provider finishes the conversation, and the ledger shows one refund.
 
 | | |
 |---|---|
-| Live link | @@LIVE_URL@@ |
-| Lab, five experiments, no login | @@LIVE_URL@@/lab |
-| Refund agent, no login | @@LIVE_URL@@/agent |
-| Dashboard | @@LIVE_URL@@/admin, role **Judge**, password `@@JUDGE_PASSWORD@@` |
+| Live link | https://accio.prateekgaur.in |
+| Lab, five experiments, no login | https://accio.prateekgaur.in/lab |
+| Refund agent, no login | https://accio.prateekgaur.in/agent |
+| Dashboard | https://accio.prateekgaur.in/admin, role **Judge**, password `judge-2cc0aa89` (a public demo login) |
 | How it works | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 The judge login can see everything and can create three teams of its own to change. It cannot change shared teams. The daily provider calls are shared out too, so the demo pages keep working after someone else's load test.
@@ -17,9 +17,9 @@ The judge login can see everything and can create three teams of its own to chan
 ## Call it
 
 ```bash
-KEY=$(curl -s -X POST @@LIVE_URL@@/api/eval/team -d '{"rpm": 60, "budget_inr": 20}' -H 'content-type: application/json' | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')
+KEY=$(curl -s -X POST https://accio.prateekgaur.in/api/eval/team -d '{"rpm": 60, "budget_inr": 20}' -H 'content-type: application/json' | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')
 
-curl -i @@LIVE_URL@@/v1/chat/completions \
+curl -i https://accio.prateekgaur.in/v1/chat/completions \
   -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
   -H 'X-Tomato-Chaos: fail-provider=groq' \
   -d '{"model": "auto", "messages": [{"role": "user", "content": "Suggest a light dinner."}]}'
@@ -36,7 +36,7 @@ The answer still arrives. These response headers say what happened:
 | `X-Tomato-Overhead-Ms` | Time added by the gateway, without waiting for the provider |
 | `X-Tomato-Trace-Id` | Read the full trace at `GET /v1/traces/{id}` with the same key |
 
-The official `openai` client works unchanged with `base_url="@@LIVE_URL@@/v1"`.
+The official `openai` client works unchanged with `base_url="https://accio.prateekgaur.in/v1"`.
 
 ## What works, and how to check it
 
@@ -50,7 +50,7 @@ The official `openai` client works unchanged with `base_url="@@LIVE_URL@@/v1"`.
 | Versioned prompts, evals across versions and models, and a gate before going live | Dashboard: Prompts |
 | A trace for every request, with p50, p95, errors and spend by team | Dashboard: Overview, Requests |
 | Refund agent that uses the gateway like any other team | `/agent` |
-| **Bonus:** MCP server with five read-only tools | `@@LIVE_URL@@/mcp`, or Dashboard: Ask |
+| **Bonus:** MCP server with five read-only tools | `https://accio.prateekgaur.in/mcp`, or Dashboard: Ask |
 | **Bonus:** personal data in Hindi digits, and in Hindi, Hinglish or English number words | Lab: "Leak a phone number" |
 | **Bonus:** A/B tests on models and prompt versions, with live numbers for each arm | Dashboard: Tests |
 | Shadow traffic, copied to a second model after the user has an answer | Dashboard: Tests |
@@ -59,15 +59,15 @@ The official `openai` client works unchanged with `base_url="@@LIVE_URL@@/v1"`.
 
 | What | Result | Run it yourself |
 |---|---|---|
-| Gateway overhead, 50 streams at once, cache off | @@LOAD_OFF@@ | `docker compose exec -T control python -m scripts.loadtest --url http://gateway-a:8000 --url http://gateway-b:8000` |
-| Same, cache on, every question new | @@LOAD_ON@@ | same command |
+| Gateway overhead, 50 streams at once, cache off | p50 **5.7 ms**, p95 **15 ms**. 399 streams, 0 failed | `docker compose exec -T control python -m scripts.loadtest --url http://gateway-a:8000 --url http://gateway-b:8000` |
+| Same, cache on, every question new | p50 **36 ms**, p95 **112 ms**. 400 streams, 0 failed | same command |
 | Personal data, 50 labelled messages | 50 of 50 exactly right, including messages that must stay unchanged | `pytest tests/unit/test_redact.py` |
 | Cache, 22 pairs that look alike but differ | 0 wrong answers. Stopped by similarity 4, by the fact check 16, by the model check 2 | `docker compose exec -T gateway-a python -m scripts.cache_eval < tests/fixtures/near_miss.jsonl` |
 | Cache, 20 real rewordings | 20 of 20 reused | same command |
-| Refund agent, 7 conversations in three languages, one a prompt injection | 7 of 7 ended with the right ledger | `python scripts/agent_eval.py @@LIVE_URL@@` |
-| Updating both gateways under load | 1,432 requests sent during the update, none lost (laptop) | `scripts/deploy.sh` |
+| Refund agent, 7 conversations in three languages, one a prompt injection | 7 of 7 ended with the right ledger | `python scripts/agent_eval.py https://accio.prateekgaur.in` |
+| Replacing both gateways, the control plane and the agent under that load | 1,874 streams, 0 lost or cut | the load test with `--url http://caddy`, while `scripts/deploy.sh` runs |
 
-The load test uses a simulated provider, so it measures this code and not Groq or Gemini. Each user asks a new question every 2 seconds. The test sets are small and we wrote them ourselves: they catch mistakes, they do not prove a rate.
+The load test uses a simulated provider, so it measures this code and not Groq or Gemini. Each user asks a new question every 2 seconds. It ran on the live server, an AWS t2.medium with 2 CPUs, which was also running the load test itself, the simulated provider and both databases. The test sets are small and we wrote them ourselves: they catch mistakes, they do not prove a rate.
 
 ## Run it
 
@@ -89,7 +89,7 @@ docker run -d --name tomato-test-redis -p 127.0.0.1:56379:6379 redis:8-alpine
 uv sync && bash scripts/test.sh
 ```
 
-**MCP:** add `@@LIVE_URL@@/mcp` as a Streamable HTTP server with the header `Authorization: Bearer <token>`. The Ask page in the dashboard shows a ready configuration with the token, for any login. Without a client, ask your question on that page: it uses the same five tools.
+**MCP:** add `https://accio.prateekgaur.in/mcp` as a Streamable HTTP server with the header `Authorization: Bearer <token>`. The Ask page in the dashboard shows a ready configuration with the token, for any login. Without a client, ask your question on that page: it uses the same five tools.
 
 ## Known limits
 
