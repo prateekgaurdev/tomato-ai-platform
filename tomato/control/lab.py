@@ -19,7 +19,7 @@ from ..common.errors import ApiError
 from ..common.money import cost_micro, rupees
 from ..gateway import breaker, budget, catalog
 from ..gateway.redact import normalise
-from .ratelimit import per_ip
+from .ratelimit import ip_of, per_ip
 
 router = APIRouter(prefix="/api/lab")
 Events = AsyncIterator[dict]
@@ -186,7 +186,8 @@ async def run(name: str, request: Request):
     await per_ip(request, f"lab-{name}", limit, 3600)
 
     async def events() -> Events:
-        async with httpx.AsyncClient(timeout=90, limits=httpx.Limits(max_connections=60)) as http:
+        # The agent has per-visitor limits too, so tell it who is really asking.
+        async with httpx.AsyncClient(timeout=90, headers={"X-Real-IP": ip_of(request)}, limits=httpx.Limits(max_connections=60)) as http:
             async for e in fn(http, body):
                 yield e
     if body.get("stream"):

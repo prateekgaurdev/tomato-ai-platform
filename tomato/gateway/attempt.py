@@ -11,6 +11,7 @@ from . import breaker, budget, providers, router
 from .context import Ctx
 
 MAX_ATTEMPTS, DEADLINE_S = 4, 60
+WAIT_FOR_QUOTA_S = 25          # "try again in 6 seconds" is worth waiting for; "in 10 minutes" is not
 REASONING_ROOM = 400           # hidden thinking tokens, so max_tokens=10 still returns visible text
 
 
@@ -63,6 +64,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
     first_400: ProviderError | None = None
     no_money: ApiError | None = None
     refused_by: set[str] = set()
+    ready_at: dict[str, float] = {}                                # model -> when its provider will take calls again
 
     async def attempt(m: ModelRow, gate: str) -> Opened | None:
         nonlocal tried, first_400, no_money
@@ -94,6 +96,7 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
                     await breaker.record(scope, m.provider, False)
                 if e.kind == "rate_limit":
                     await router.cool_down(m, e.retry_after)
+                    ready_at[m.name] = time.perf_counter() + e.retry_after
                 if e.kind == "bad_request":
                     first_400 = first_400 or e
                     refused_by.add(m.provider)
@@ -121,20 +124,40 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
             await budget.release(res)
         return None
 
-    for m in order:
-        if tried >= MAX_ATTEMPTS or len(refused_by) >= 2 or m.provider in refused_by:
-            continue
-        gate = "yes" if m.provider in ctx.chaos else await breaker.allow(_scope(ctx, m.provider), m.provider)
-        if gate == "no":
-            skipped.append(m)
-            ctx.attempts.append({"provider": m.provider, "model": m.name, "ok": False, "status": 0, "kind": "breaker_open",
-                                 "ms": 0, "skipped": True})
-            continue
-        if not await budget.provider_has_quota(m.provider, ctx.pool):
-            ctx.attempts.append({"provider": m.provider, "model": m.name, "ok": False, "status": 0, "kind": "daily_cap",
-                                 "ms": 0, "skipped": True})
-            continue
-        if opened := await attempt(m, gate):
+    def skip(m: ModelRow, why: str, ms: float = 0) -> None:
+        ctx.attempts.append({"provider": m.provider, "model": m.name, "ok": False, "status": 0, "kind": why, "ms": round(ms), "skipped": True})
+
+    async def try_each(models: list[ModelRow]) -> Opened | None:
+        for m in models:
+            if tried >= MAX_ATTEMPTS or len(refused_by) >= 2 or m.provider in refused_by:
+                continue
+            gate = "yes" if m.provider in ctx.chaos else await breaker.allow(_scope(ctx, m.provider), m.provider)
+            if gate == "no":
+                skipped.append(m)
+                skip(m, "breaker_open")
+            elif not await budget.provider_has_quota(m.provider, ctx.pool):
+                skip(m, "daily_cap")
+            elif opened := await attempt(m, gate):
+                return opened
+        return None
+
+    if opened := await try_each(order):
+        return opened
+
+    # Nobody answered, but some only said "too many requests, come back in a few seconds". Wait and ask again.
+    while ready_at:
+        now = time.perf_counter()
+        pause = max(0.0, min(ready_at.values()) - now) + random.random() * 0.5
+        if now - started + pause > WAIT_FOR_QUOTA_S:
+            break
+        skip(next(m for m in order if m.name == min(ready_at, key=ready_at.get)), "waiting_for_quota", pause * 1000)
+        ctx.provider_ms += pause * 1000
+        await asyncio.sleep(pause)
+        ready = [m for m in order if ready_at.get(m.name, float("inf")) <= time.perf_counter()]
+        for m in ready:
+            del ready_at[m.name]
+        tried = 0
+        if opened := await try_each(ready):
             return opened
 
     # Last resort: every provider left is behind an open breaker. One request may test one early.
@@ -147,4 +170,5 @@ async def run(ctx: Ctx, body: dict, *, stream: bool) -> Opened:
         raise ApiError(400, "provider_rejected_request", f"The provider rejected this request: {first_400.message}")
     if no_money and tried == 0:
         raise no_money
-    raise ApiError(503, "all_providers_failed", "No provider could answer this request. Try again shortly.", retry_after=5)
+    raise ApiError(503, "all_providers_failed", "No provider could answer this request. Try again shortly.",
+                   retry_after=max(5, round(min(ready_at.values(), default=0) - time.perf_counter())))

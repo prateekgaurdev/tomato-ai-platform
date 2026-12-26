@@ -3,7 +3,7 @@
 # Usage: scripts/test.sh [group ...]     default: every group
 cd "$(dirname "$0")/.." || exit 1
 declare -A G=(
-  [1]="tests/integration/test_resilience.py tests/integration/test_skeleton.py"
+  [1]="tests/integration/test_skeleton.py tests/integration/test_hooks_off.py"
   [2]="tests/integration/test_budget.py tests/contract"
   [3]="tests/unit tests/integration/test_guardrails.py"
   [4]="tests/integration/test_cache.py"
@@ -12,8 +12,9 @@ declare -A G=(
   [7]="tests/integration/test_prompts_ab.py tests/integration/test_evals.py"
   [8]="tests/integration/test_lab.py"
   [9]="tests/integration/test_traces.py"
+  [10]="tests/integration/test_resilience.py"
 )
-mkdir -p test-results; pids=(); groups=("${@:-}"); [ -z "$1" ] && groups=(1 2 3 4 5 6 7 8 9)
+mkdir -p test-results; pids=(); groups=("${@:-}"); [ -z "$1" ] && groups=(1 2 3 4 5 6 7 8 9 10)
 for g in "${groups[@]}"; do
   files=(); for f in ${G[$g]}; do [ -e "$f" ] && files+=("$f"); done
   [ ${#files[@]} -eq 0 ] && continue

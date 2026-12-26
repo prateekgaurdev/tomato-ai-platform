@@ -75,10 +75,10 @@ async def completions(provider: str, req: Request):
     model = body["model"]
     mode = S["modes"].get(f"{provider}/{model}") or S["modes"].get(provider) or {
         "mock-down": "down", "mock-cut": "cut", "mock-nousage": "nousage", "mock-slow": "slow"}.get(model, "ok")
-    errors = {"down": 500, "rate": 429, "bad": 400, "auth": 401}
+    errors = {"down": 500, "rate": 429, "busy": 429, "quota": 429, "bad": 400, "auth": 401}
     if mode in errors:
         return JSONResponse({"error": {"message": f"simulated {mode}"}}, errors[mode],
-                            headers={"retry-after": "7"} if mode == "rate" else None)
+                            headers={"retry-after": {"rate": "7", "busy": "1", "quota": "600"}[mode]} if errors[mode] == 429 else None)
     if mode == "hang":
         await asyncio.sleep(60)
     first, gap = (1.5, 0.05) if mode == "slow" else (0.15, 0.01) if provider == "mock" else (0.005, 0)

@@ -49,3 +49,13 @@ def test_error_text_never_contains_the_api_key():
 def test_retry_after_is_read():
     assert error_from_status(429, "x", {"retry-after": "7"}).retry_after == 7
     assert error_from_status(429, "x", {}).retry_after == 10
+
+
+def test_provider_errors_are_understood_and_hide_the_account():
+    from tomato.gateway.providers.base import error_from_status
+    e = error_from_status(429, '{"error": {"message": "Rate limit reached for model `m` in organization `org_01abc` on RPM. Please try again in 6.2s."}}', {})
+    assert (e.kind, e.retry_after) == ("rate_limit", 7) and "org_01abc" not in e.message
+    e = error_from_status(429, '[{"error": {"message": "You exceeded your current quota", "details": [{"retryDelay": "34s"}]}}]', {})
+    assert e.retry_after == 34
+    e = error_from_status(400, '{"error": {"message": "Failed to validate JSON.", "code": "json_validate_failed"}}', {})
+    assert e.kind == "bad_output"                                      # the model's mistake, not the caller's

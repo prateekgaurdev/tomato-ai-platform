@@ -151,3 +151,19 @@ async def test_when_everything_is_open_one_request_may_test_a_provider(http, key
             await breaker.record("global", p, False)
     r = await ask(http, key)
     assert r.status_code == 200
+
+
+async def test_waits_a_moment_for_quota_instead_of_failing(http, key):
+    await mock({"groq": "busy", "gemini": "busy"})                    # both say "try again in 1 second"
+    waiting = asyncio.create_task(ask(http, key))
+    await asyncio.sleep(0.8)
+    await mock()
+    r = await waiting
+    assert r.status_code == 200 and r.elapsed.total_seconds() < 5
+    assert float(r.headers["x-tomato-overhead-ms"]) < 500              # waiting is the provider's time, not ours
+
+
+async def test_does_not_wait_when_the_quota_is_far_away(http, key):
+    await mock({"groq": "quota", "gemini": "quota"})                  # both say "try again in 10 minutes"
+    r = await ask(http, key)
+    assert r.status_code == 503 and r.elapsed.total_seconds() < 3 and int(r.headers["retry-after"]) >= 60

@@ -1,0 +1,37 @@
+name: ci
+on: [push, pull_request]
+permissions: {contents: read}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: {POSTGRES_USER: tomato, POSTGRES_PASSWORD: test, POSTGRES_DB: tomato_test}
+        ports: ["55432:5432"]
+        options: --health-cmd "pg_isready -U tomato" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ["56379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/cache@v4
+        with: {path: .models, key: embed-minilm-l12-v2}
+      - run: uv sync --frozen
+      - run: bash scripts/test.sh ${{ matrix.group }}
+        env: {EMBED_CACHE: "${{ github.workspace }}/.models"}
+      - if: failure()
+        run: tail -n 60 test-results/group${{ matrix.group }}.txt
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest git /repo --no-banner --redact
+      - run: python scripts/make_env.py && docker compose config -q
+      - run: docker build -f deploy/Dockerfile -t tomato-app .

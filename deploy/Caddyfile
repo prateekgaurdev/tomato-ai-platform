@@ -1,0 +1,44 @@
+# One hostname in front of everything. HTTPS certificates are automatic.
+{$SITE_ADDRESS} {
+	request_body {
+		max_size 3MB
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	}
+
+	handle /v1/* {
+		reverse_proxy gateway-a:8000 gateway-b:8000 {
+			lb_policy least_conn
+			lb_try_duration 4s            # tries the other copy only if the first never accepted the connection
+			health_uri /livez
+			health_interval 3s
+			health_timeout 2s
+			fail_duration 5s
+			flush_interval -1             # streams reach the client token by token
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle /agent* {
+		reverse_proxy agent:8002 {
+			lb_try_duration 4s
+			flush_interval -1
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		@pages path / /lab /admin /static/* /api/admin/*
+		encode @pages zstd gzip
+		@static path /static/*
+		header @static Cache-Control "public, max-age=300"
+		reverse_proxy control:8001 {
+			lb_try_duration 4s
+			flush_interval -1
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

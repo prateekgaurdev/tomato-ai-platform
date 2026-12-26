@@ -1,0 +1,106 @@
+# The whole platform on one machine. Only Caddy has open ports.
+name: tomato
+
+x-app: &app
+  image: tomato-app
+  env_file: .env
+  environment: &env
+    DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD:?set it in .env}@postgres:5432/tomato
+    DATABASE_URL_RO: postgresql://tomato_ro:${READONLY_DB_PASSWORD:?set it in .env}@postgres:5432/tomato
+    REDIS_URL: redis://redis:6379/0
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+  depends_on: &after_seed
+    seed: {condition: service_completed_successfully}
+    redis: {condition: service_healthy}
+
+x-check: &check
+  interval: 5s
+  timeout: 3s
+  retries: 5
+  start_period: 40s
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: {SITE_ADDRESS: "${SITE_ADDRESS:-:80}"}
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    mem_limit: 128m
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+  # Two copies. Either one can stop, crash or be updated while the other answers.
+  gateway-a: &gateway
+    <<: *app
+    build: {context: ., dockerfile: deploy/Dockerfile}
+    command: uvicorn tomato.gateway.app:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-graceful-shutdown 70
+    stop_grace_period: 75s                  # open streams finish and are charged before it stops
+    mem_limit: 900m
+    networks: {default: {aliases: [gateway]}}       # our own services say "gateway" and get either copy
+    healthcheck: {<<: *check, test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/livez', timeout=2)"]}
+  gateway-b:
+    <<: *gateway
+
+  control:
+    <<: *app
+    command: uvicorn tomato.control.app:app --host 0.0.0.0 --port 8001 --no-access-log --timeout-graceful-shutdown 20
+    mem_limit: 300m
+    healthcheck: {<<: *check, test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8001/healthz', timeout=2)"]}
+
+  agent:
+    <<: *app
+    command: uvicorn tomato.agent.app:app --host 0.0.0.0 --port 8002 --no-access-log --timeout-graceful-shutdown 70
+    stop_grace_period: 75s
+    mem_limit: 250m
+    healthcheck: {<<: *check, test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8002/healthz', timeout=2)"]}
+
+  worker:
+    <<: *app
+    environment: {<<: *env, DAILY_CHECK: "on"}
+    command: python -m tomato.worker.main
+    mem_limit: 250m
+
+  evals:
+    <<: *app
+    command: python -m tomato.evals.runner
+    mem_limit: 250m
+
+  mockllm:                                  # the simulated provider used by the lab and the load test
+    <<: *app
+    depends_on: {}
+    command: uvicorn tomato.mockllm.app:app --host 0.0.0.0 --port 8100 --no-access-log
+    mem_limit: 150m
+
+  seed:                                     # migrations and starting data; safe to run again
+    <<: *app
+    restart: "no"
+    command: python -m scripts.seed
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment: {POSTGRES_USER: tomato, POSTGRES_DB: tomato, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    mem_limit: 512m
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U tomato -d tomato"], interval: 5s, timeout: 3s, retries: 10}
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes: ["redis:/data"]
+    mem_limit: 350m
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 10}
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+volumes: {postgres: , redis: , caddy: }

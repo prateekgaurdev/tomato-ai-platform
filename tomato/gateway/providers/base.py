@@ -1,6 +1,8 @@
 """What every provider adapter does: prepare the body, call, stream, and sort errors into kinds."""
 import copy
 import json
+import math
+import re
 from collections.abc import AsyncIterator
 
 import httpx
@@ -30,19 +32,30 @@ def error_from_status(status: int, text: str, headers) -> ProviderError:
     for secret in (settings.GROQ_API_KEY, settings.GEMINI_API_KEY):
         if secret:
             text = text.replace(secret, "[hidden]")
+    raw = text
     try:
         d = json.loads(text)
         d = d[0] if isinstance(d, list) else d
         text = d["error"]["message"] if isinstance(d.get("error"), dict) else text
-    except (ValueError, KeyError, TypeError, IndexError):
+        if d["error"].get("code") == "json_validate_failed":      # the model wrote bad JSON: not the caller's fault
+            kind = "bad_output"
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         pass
-    retry = 0
-    if kind == "rate_limit":
-        try:
-            retry = min(900, max(1, int(float(headers.get("retry-after", "10")))))
-        except ValueError:
-            retry = 10
-    return ProviderError(kind, status, str(text)[:300], retry)
+    retry = _retry_after(raw, headers) if kind == "rate_limit" else 0
+    return ProviderError(kind, status, re.sub(r"\borg[_-]\w+", "[hidden]", str(text))[:300], retry)
+
+
+def _retry_after(raw: str, headers) -> int:
+    """Whole seconds until the provider will take calls again: from the header, or from the error text."""
+    if "PerDay" in raw:
+        return 900
+    wait = 10.0
+    try:
+        wait = float(headers["retry-after"])
+    except (KeyError, ValueError):
+        if m := re.search(r'(?:"retryDelay":\s*"|(?:try again|retry) in )(?:(\d+)m(?!s))?([\d.]+)(m?)s', raw):
+            wait = int(m[1] or 0) * 60 + float(m[2]) / (1000 if m[3] else 1)
+    return min(900, max(1, math.ceil(wait)))
 
 
 class Provider:

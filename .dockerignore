@@ -1,0 +1,7 @@
+**
+!pyproject.toml
+!uv.lock
+!migrations
+!scripts
+!tomato
+**/__pycache__
